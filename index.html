@@ -4562,7 +4562,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       var MON3={jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
       function dueInfo(s){ var q=String(s||'').split('-'); var mi=MON3[(q[1]||'').toLowerCase().slice(0,3)]; return {d:new Date(+q[2],mi,+q[0]), t:BN_MONTHS[mi]+' '+q[2], raw:s}; }
       var paidInst=ms.filter(function(x){return x.amount!==null;});
-      var lateInst=ms.filter(function(x){return x.amount===null && dueInfo(x.due).d<=today;});
+      var lateInst=ms.filter(function(x){return x.amount===null && loanLateDeadline(x.due)<=today;});
       var out='<b>'+m.name+'</b>-এর চলতি ঋণ: <b>'+rs(ln.amount)+'</b> (নেওয়া হয়েছে '+ln.date+')।<br>মাসিক সুদ: '+rs(ln.monthlyInterest);
       if(!paidInst.length){ out+='<br>এখনো কোনো মাসের সুদ জমা পড়েনি।'; }
       else {
@@ -5849,12 +5849,191 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       add(j&&j.ok ? '✅ স্বয়ংক্রিয় মনে করানো এখন <b>'+(j.on?'চালু':'বন্ধ')+'</b>।' : '❌ '+String((j&&j.error)||'হয়নি').replace(/[<>&]/g,''));
     }catch(e){ a.running=false; card.innerHTML='❌ নেটওয়ার্ক সমস্যা — আবার চেষ্টা করুন।'; }
   };
+  /* ===== "কেন?" / "সমস্যা কোথায়?" — ব্যাখ্যামূলক প্রশ্ন (নিয়ম + সদস্যের নিজের ডেটা পড়ে, টাকার অঙ্ক সাইটের নিজের হিসাব থেকে) ===== */
+  function bnNum(s){ return String(s||'').replace(/[০-৯]/g,function(d){ return '০১২৩৪৫৬৭৮৯'.indexOf(d); }); }
+  function dmy(d){ return bnd(d.getDate())+' '+BN_MONTHS[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?' '+bnd(d.getFullYear()):''); }
+  function exSelf(){ var u=String((memberSession&&memberSession.userId)||'').toLowerCase(); return (DATA.contributions||[]).filter(function(m){ return m.name.toLowerCase()===u; })[0]||null; }
+  function exTargets(l){ var f=findMembers(l); if(f.length) return f.slice(0,3); var me=exSelf(); return me?[me]:[]; }
+  /* এক ধরনের (মাসিক জমা / ঋণের সুদ) বকেয়া মাস: late = ১৫ তারিখ পার, soon = এখন সময়ের মধ্যে */
+  function exMonths(kind, name){
+    var now=new Date(), nm=String(name).toLowerCase(), late=[], soon=[], rate=0, i;
+    if(kind==='loan'){
+      var ln=(DATA.activeLoans||[]).filter(function(x){ return String(x.name).toLowerCase()===nm; })[0]; if(!ln) return {none:true};
+      rate=Number(ln.monthlyInterest)||0;
+      (ln.months||[]).forEach(function(z){ if(!z||z.amount!==null) return; var due=parseDMY(z.due), dl=loanLateDeadline(z.due), lab=BN_MONTHS[due.getMonth()]+' '+bnd(due.getFullYear()); if(dl<=now) late.push({label:lab,dl:dl}); else if(due<=now) soon.push({label:lab,dl:dl}); });
+    } else {
+      var mem=(DATA.contributions||[]).filter(function(c){ return String(c.name).toLowerCase()===nm; })[0]; if(!mem) return {none:true};
+      rate=DATA.monthlyContribution||100;
+      for(i=0;i<12;i++){ if((mem.pay||[])[i]>0) continue; var dl2=new Date(Number(DATA.year),i,16), lab2=BN_MONTHS[i]+' '+bnd(DATA.year);
+        if(dl2<=now) late.push({label:lab2,dl:dl2}); else if(i===now.getMonth()&&String(DATA.year)===String(now.getFullYear())) soon.push({label:lab2,dl:dl2}); }
+    }
+    return {late:late,soon:soon,rate:rate};
+  }
+  var EX_RULE='নিয়ম: মাসিক জমা ও ঋণের সুদ — দুটোতেই মাসের <b>১৫ তারিখ পর্যন্ত</b> সময়, <b>১৬ তারিখ থেকে</b> মাসটা বকেয়া। <b>২ মাস বকেয়া</b> হলে ১ মাসের হারে ফাইন (৪ মাসে ২ জোড়া, ৬ মাসে ৩ জোড়া)। ফাইনের টাকা সিস্টেম নিজে হিসাব করে, বদলানো যায় না।';
+  function fineExplain(m){
+    var N=new Date(), out='🔍 <b>'+m.name+'-এর ফাইন — কারণসহ</b> <span style="opacity:.7">(আজ '+dmy(N)+')</span>';
+    [['contribution','মাসিক জমা'],['loan','ঋণের সুদ']].forEach(function(k){
+      var x=exMonths(k[0],m.name);
+      if(x.none){ if(k[0]==='loan') out+='<br>• <b>ঋণের সুদ:</b> চলতি ঋণ নেই, তাই ঋণের সুদের ফাইন হয় না।'; return; }
+      var f=fineNetFor(k[0],m.name), rt=rs(x.rate), n=x.late.length;
+      out+='<br>• <b>'+k[1]+'</b> (মাসে '+rt+'): '+(n? 'বকেয়া <b>'+bnd(n)+' মাস</b> — '+x.late.map(function(z){ return z.label+' ('+dmy(z.dl)+' থেকে)'; }).join(', ') : 'কোনো মাস বকেয়া নেই ✅');
+      if(f.gross>0){
+        if(f.due>0) out+='<br>&nbsp;&nbsp;→ ⚠️ <b>ফাইন প্রযোজ্য:</b> '+bnd(n)+' মাস = '+bnd(Math.floor(n/2))+' জোড়া × '+rt+' = '+rs(f.gross)+(f.covered>0?'; আগে দেওয়া '+rs(f.covered)+' → <b>এখন বাকি '+rs(f.due)+'</b>':'');
+        else out+='<br>&nbsp;&nbsp;→ ফাইন '+rs(f.gross)+' — '+(f.waiting>0?'⏳ জমা দেওয়া হয়েছে, অনুমোদনের অপেক্ষায়':'✅ জমা/অনুমোদিত হয়ে গেছে')+'; নতুন করে দিতে হবে না';
+      } else {
+        out+='<br>&nbsp;&nbsp;→ ✅ <b>এখন ফাইন নেই</b> — ফাইন শুরু হয় ২ মাস বকেয়া হলে';
+        if(n===1 && x.soon.length) out+='। <b>'+x.soon[0].label+'-এর টাকা '+dmy(new Date(x.soon[0].dl.getTime()-86400000))+'-এর মধ্যে না দিলে</b> '+dmy(x.soon[0].dl)+' থেকে ২ মাস বকেয়া হবে → তখন ফাইন '+rt;
+        else if(n===1) out+=' (আরেক মাস বকেয়া হলেই ফাইন)';
+      }
+      if(x.soon.length && !(n===1 && f.gross===0)) out+='<br>&nbsp;&nbsp;⏳ '+x.soon.map(function(z){ return z.label; }).join(', ')+': ১৫ তারিখ পর্যন্ত সময় আছে, তাই এখনো বকেয়া ধরা হয়নি';
+    });
+    return out+'<br><span style="opacity:.8">'+EX_RULE+'</span>';
+  }
+  function fineScenario(n, me){
+    var rate=DATA.monthlyContribution||100, L=[];
+    for(var k=1;k<=Math.max(6,Math.min(n,12));k++){ var fine=k>=2?Math.floor(k/2)*rate:0; L.push((k===n?'👉 ':'')+bnd(k)+' মাস বকেয়া → ফাইন '+(fine?rs(fine):'নেই')+' · মোট দিতে হবে '+rs(k*rate+fine)); }
+    var out='🧮 <b>'+bnd(n)+' মাস বকেয়া হলে</b> (মাসিক জমা, মাসে '+rs(rate)+'):<br>'+bullets(L);
+    var ln=me?(DATA.activeLoans||[]).filter(function(x){ return x.name===me.name; })[0]:null;
+    if(ln){ var mi=Number(ln.monthlyInterest)||0, fl=n>=2?Math.floor(n/2)*mi:0; out+='<br>🏦 ঋণের সুদেও একই নিয়ম। আপনার ঋণে মাসের সুদ '+rs(mi)+' → '+bnd(n)+' মাস বকেয়ায় সুদ '+rs(n*mi)+' + ফাইন '+(fl?rs(fl):'নেই')+' = <b>'+rs(n*mi+fl)+'</b> (১০% হারের মাস থাকলে সুদ আলাদা)।'; }
+    else out+='<br>🏦 ঋণের সুদেও একই নিয়ম — ফাইন হয় ওই ঋণের মাসের সুদের হারে।';
+    return out+'<br><span style="opacity:.8">'+EX_RULE+'</span>';
+  }
+  var EX_STG={collector:'Satyajit Das-এর',admin:'Prasun Jyoti-র',recipient:'নগদ-গ্রহীতার নিশ্চিতকরণের'};
+  function claimsOf(name){ var nm=name.toLowerCase(); return (DATA.paymentRequests||[]).concat(DATA.loanRepayments||[]).filter(function(p){ return String(p.member||'').toLowerCase()===nm; }); }
+  function diagnoseClaim(m){
+    var cs=claimsOf(m.name), pend=cs.filter(function(p){ return p.stage!=='done'&&p.stage!=='rejected'; }), out='📋 <b>'+m.name+'-এর পেমেন্ট — কোথায় আটকে?</b>';
+    if(pend.length){
+      out+='<br>এখন অনুমোদনের অপেক্ষায় <b>'+bnd(pend.length)+'টি</b>:';
+      pend.forEach(function(p){ out+='<br>• '+(p.typeLabel||'ঋণ পরিশোধ')+(p.monthLabel?' ('+p.monthLabel+')':'')+' '+rs(p.amount)+' — জমা '+(p.askedAt||'')+', এখন <b>'+(EX_STG[p.stage]||'')+' অপেক্ষায়</b>'; });
+      out+='<br><span style="opacity:.8">ক্রম: (নগদ হলে গ্রহীতা) → Satyajit Das → Prasun Jyoti। প্রথমজন অনুমোদন না করলে পরের জনের বাক্সে আসে না।</span>';
+      return out;
+    }
+    var last=cs[0];
+    if(last&&last.stage==='rejected') out+='<br>সর্বশেষ দাবি <b>বাতিল</b> হয়েছে: '+String(last.status||'').replace(/[<>&]/g,'')+' — ঠিক করে আবার নতুন দাবি দিন।';
+    else if(last) out+='<br>সর্বশেষ দাবি ('+(last.typeLabel||'ঋণ পরিশোধ')+' '+(last.monthLabel||'')+') অনুমোদিত ✅ ('+(last.askedAt||'')+')।';
+    return out+'<br>⚠️ <b>সার্ভারে এখন কোনো অপেক্ষমান দাবি নেই</b> — তাই কারও অনুমোদনের বাক্সে কিছু আসার কথা নয়। দাবি জমা না হয়ে থাকলে সম্ভাব্য কারণ:'
+      +bullets(['রসিদ বাছার পর <b>লাল ⛔ লেখা</b> এসেছে (রসিদে কম টাকা / তারিখ না মেলা / রসিদটা আগেই ব্যবহার হয়েছে) — তখন "পেমেন্ট করেছি" বোতাম ধূসর থাকে','"রসিদ মেলানো হচ্ছে…" শেষ হয়নি, বোতাম তখনও ধূসর','চাপার পর সবুজ <b>"জানানো হয়েছে!"</b> বার্তা আসেনি (লাল ত্রুটি এলে সেটা পড়ুন)','আগের একই মাসের দাবি অপেক্ষায় থাকলে নতুনটা নেওয়া হয় না'])
+      +'<br>পেমেন্ট পাতার নিচে "আপনার পেমেন্টের ইতিহাস"-এ দাবিটা দেখা যায়। না থাকলে আবার চেষ্টা করুন, আর পর্দায় যা এল তার স্ক্রিনশট পাঠান।';
+  }
+  function diagnoseForm(l,m){
+    var out='🔎 <b>'+m.name+'-এর ফর্ম/মাস বাছা — সমস্যা কোথায়?</b>', idx=monthAsked(l), found=false;
+    var lk=null; try{ lk=fineLockInfo(m.name,false); }catch(e){} var lk2=null; try{ lk2=fineLockInfo(m.name,true); }catch(e2){}
+    [[lk,'মাসিক জমা'],[lk2,'ঋণের সুদ']].forEach(function(p){ if(p[0]&&p[0].locked){ found=true; out+='<br>🔒 <b>'+p[1]+'-এর ফর্ম আটকে আছে:</b> '+p[0].message.replace(/<a [^>]*>[^<]*<\/a>/g,'').replace(/<[^>]+>/g,''); } });
+    if(idx>=0){
+      var lab=BN_MONTHS[idx];
+      if((m.pay||[])[idx]>0){ found=true; out+='<br>✅ <b>'+lab+'</b>-এর জমা শিটে আগেই বসে গেছে, তাই বাছার তালিকায় নেই।'; }
+      var wait=claimsOf(m.name).filter(function(p){ return p.stage!=='done'&&p.stage!=='rejected'&&String(p.monthLabel||'').indexOf(M3NAMES[idx])>-1; })[0];
+      if(wait){ found=true; out+='<br>⏳ <b>'+lab+'</b>-এর একটা দাবি ('+rs(wait.amount)+') ইতিমধ্যে '+(EX_STG[wait.stage]||'')+' অনুমোদনের অপেক্ষায় — আগেরটা শেষ না হলে নতুন দাবি নেওয়া হয় না।'; }
+    }
+    if(!found) out+='<br>আপনার ডেটায় আটকানোর মতো কিছু পাইনি (ফাইনের তালা নেই, মাসটা জমা হয়নি, অপেক্ষমান দাবিও নেই)। তাহলে সাইট পুরনো কপি দেখাচ্ছে হতে পারে — Ctrl+F5 (অ্যাপে: সম্পূর্ণ বন্ধ করে আবার খুলুন), তারপর আবার দেখুন।';
+    return out;
+  }
+  var M3NAMES=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  function receiptHelp(l){
+    var amt=has(l,['amount','taka','টাকা','mismatch','ongko','অঙ্ক','kom','কম','poriman','পরিমাণ']), dup=has(l,['already','ager','আগেই','আগের','dui','দুই','duplicate','ব্যবহার','use','used','ek','এক']),
+        up=has(l,['upload','attach','dewa','দেওয়া','bachte','বাছতে','choose','pdf','jachche','যাচ্ছে','khulche','খুলছে']), dt=has(l,['date','tarikh','তারিখ']);
+    var out='🧾 <b>রসিদ নিয়ে সমস্যা — কারণ ও সমাধান</b>';
+    if(amt||(!dup&&!up&&!dt)) out+='<br><b>টাকা মিলছে না?</b>'+bullets(['রসিদে <b>কম</b> টাকা দেখা গেলে (যেমন ₹৫০-এর রসিদে ₹১০০-র দাবি) জমা নেওয়া হয় না। বেশি টাকা বা পড়া না গেলে আটকায় না, শুধু ⚠️ দেখায়।','একসাথে কয়েক মাসের টাকা পাঠালে একটাই দাবিতে সব মাস টিক দিন — তখন মোট টাকা (মাস × ₹১০০) রসিদের সাথে মিলবে।','টাকার পাশের ✓ চিহ্ন বা ₹ চিহ্ন অনেক সময় ভুল অঙ্ক পড়ায় (১০০ → ১০০০); এমন হলে সাইট আটকায় না, শুধু সংগ্রাহক হাতে মিলিয়ে নেন।']);
+    if(dt||(!amt&&!dup&&!up)) out+='<br><b>তারিখ মিলছে না?</b> রসিদের তারিখ আর "কবে টাকা দিয়েছেন?" ঘরের তারিখ মিলতে হবে (১ দিনের তফাত চলে)। না মিললে ⛔ আসে — ঘরের তারিখ রসিদ দেখে ঠিক করুন।';
+    if(dup||(!amt&&!up&&!dt)) out+='<br><b>"রসিদ আগেই ব্যবহার হয়েছে" লিখছে?</b> প্রতিটা পেমেন্টের নিজের রসিদ লাগে। একই রসিদ নম্বর (UTR), একই ছবি, বা আপনারই আগের দাবির একই তারিখ-সময়-টাকা — চারভাবে মেলানো হয়। এই পেমেন্টের নিজের রসিদ দিন; ভুল মনে হলে Prasun Jyoti-কে জানান।';
+    if(up||(!amt&&!dup&&!dt)) out+='<br><b>রসিদ দেওয়া যাচ্ছে না?</b>'+bullets(['ছবি (JPG/PNG/WebP) বা PDF চলে; অন্য ধরনের ফাইন নয়','প্রথমবার "রসিদ পড়া ও মেলানো হচ্ছে…" কয়েক সেকেন্ড লাগে (পড়ার ইঞ্জিন নামে) — শেষ না হওয়া পর্যন্ত বোতাম ধূসর, অপেক্ষা করুন','ইন্টারনেট ধীর হলে আবার বাছুন; না হলে Ctrl+F5 / অ্যাপ বন্ধ করে আবার খুলুন']);
+    return out+'<br><span style="opacity:.8">পড়া না গেলে আটকায় না — জমা দিতে পারেন, সংগ্রাহক হাতে মিলিয়ে নেবেন। অনেক অ্যাপে রসিদ নম্বর লুকানো থাকে: স্ক্রিনশটের আগে "View details / Transfer details" খুলে নিন।</span>';
+  }
+  function repayBlocked(m){
+    var ln=(DATA.activeLoans||[]).filter(function(x){ return x.name===m.name; })[0], out='🏦 <b>'+m.name+'-এর ঋণের আসল শোধ — কেন আটকাচ্ছে?</b>';
+    if(!ln) return out+'<br>এখন কোনো চলতি ঋণ নেই, তাই আসল শোধ করার কিছু নেই।';
+    if(!ln.monthsPaid) return out+'<br>আগে অন্তত <b>১ মাসের সুদ</b> জমা দিতে হবে; তারপর আসল শোধ খোলে।';
+    if(ln.interestOverdue){ var x=exMonths('loan',m.name); return out+'<br>⚠️ <b>বকেয়া সুদ আছে</b> — '+x.late.map(function(z){ return z.label+' ('+dmy(z.dl)+' থেকে বকেয়া)'; }).join(', ')+'। নিয়ম: সুদ up to date না থাকলে আসল শোধ করা যায় না। আগে সুদ (আর ফাইন থাকলে ফাইন) মিটিয়ে নিন।'; }
+    return out+'<br>✅ আপনার সুদ up to date, তাই আসল শোধ করা যাওয়ার কথা। না গেলে: একই সদস্যের আগের আসল-শোধের দাবি অনুমোদনের অপেক্ষায় থাকলে নতুনটা নেওয়া হয় না; অথবা সাইট পুরনো কপি দেখাচ্ছে (Ctrl+F5)।';
+  }
+  /* "ঋণ নিতে পারছি না কেন?" — ঋণের আবেদন পাতার নিজের তিনটে শর্ত দেখে */
+  function loanEligibility(m){
+    var rules=DATA.loanRules||{percent:60,cap:25000}, avail=(DATA.fundSummary&&DATA.fundSummary.availableBalance)||0;
+    var maxE=Math.max(0,Math.floor(Math.min(avail*rules.percent/100, rules.cap))), out='🏦 <b>'+m.name+'-এর নতুন ঋণ — পাওয়া যাবে কি?</b>';
+    var ln=(DATA.activeLoans||[]).filter(function(x){ return x.name===m.name; })[0];
+    var pend=null; try{ pend=(typeof activeLoanRequestByName==='function')?activeLoanRequestByName(m.name):null; }catch(eP){ pend=null; }
+    if(ln) return out+'<br>⛔ <b>আগের ঋণ চলছে</b> ('+rs(ln.amount)+', শেষ তারিখ '+(ln.closingDate||'—')+')। নিয়ম: একসাথে একটাই ঋণ চলতে পারে — চলতি ঋণ পুরো শোধ না হলে নতুন আবেদন নেওয়া হয় না।';
+    if(pend) return out+'<br>⏳ <b>একটা ঋণের আবেদন আগে থেকেই প্রক্রিয়াধীন</b> ('+rs(pend.amount||pend.requestedAmount||0)+') — সেটার সিদ্ধান্ত না হওয়া পর্যন্ত নতুন আবেদন করা যায় না। "ঋণের আবেদন" পাতার নিচে অবস্থা দেখুন।';
+    if(maxE<=0) return out+'<br>⛔ এই মুহূর্তে তহবিলের Available Balance ('+rs(avail)+') এত কম যে নতুন ঋণ দেওয়া সম্ভব নয়।';
+    return out+'<br>✅ আটকানোর মতো শর্ত নেই: চলতি ঋণ নেই, অপেক্ষমান আবেদনও নেই। সর্বোচ্চ <b>'+rs(maxE)+'</b> আবেদন করা যায় (Available Balance '+rs(avail)+'-এর '+bnd(rules.percent)+'%, আর ₹'+Number(rules.cap).toLocaleString('en-IN')+'-এর বেশি নয়)। ফর্ম না খুললে Ctrl+F5 / অ্যাপ বন্ধ করে আবার খুলুন।';
+  }
+  function explainAction(t0){
+    if(typeof DATA==='undefined'||!DATA||typeof memberSession==='undefined'||!memberSession||!DATA.contributions) return null;
+    var l=nz(t0), raw=bnNum(String(t0).toLowerCase());
+    var why=has(l,['keno','kno','কেন','why','karon','কারণ','bujhiye','বুঝিয়ে','explain','kothay','কোথায়','case']);
+    var fineW=has(l,['fine','ফাইন','jorimana','জরিমানা']);
+    var baki=has(l,['baki','bokeya','বাকি','বকেয়া']);
+    var notYet=has(l,['asche na','ashche na','আসছে না','hoy ni','hoyni','হয়নি','hocche na','hochhe na','হচ্ছে না','dekhacche na','দেখাচ্ছে না','pai ni','পাইনি','atke','আটকে','jachche na','যাচ্ছে না','parchi na','পারছি না','kaj korche na','কাজ করছে না','khulche na','খুলছে না']);
+    var tg=exTargets(l), me=exSelf(), named=findMembers(l).length>0;
+    // ফাইনের টাকা বদলানো যায় কি?
+    if(fineW && has(l,['edit','bodlano','bodlate','bodle','বদলানো','বদলাতে','change','poriborton','পরিবর্তন','kom','কম','beshi','বেশি']) && has(l,['taka','টাকা','amount','ongko','অঙ্ক','poriman','পরিমাণ']))
+      return '🔒 <b>না, ফাইনের টাকা বদলানো যায় না।</b> সিস্টেম নিজে হিসাব করে (২ মাস বকেয়ায় ১ মাসের হার, আর আগে দেওয়া ফাইন বাদ দিয়ে)। ঘরটা শুধু দেখার, আর সার্ভারও আলাদা করে মিলিয়ে দেখে — অন্য টাকা পাঠালে দাবি নেওয়া হয় না। মাসিক জমা ও ঋণের সুদের টাকাও একইভাবে সিস্টেম ঠিক করে।<br><span style="opacity:.8">'+EX_RULE+'</span>';
+    // "N মাস বকেয়া হলে কী হয়?"
+    var nm=raw.match(/(\d{1,2})\s*(?:ta\s*)?(?:mas|mash|মাস|month)/);
+    if(nm && !named && baki && has(l,['hole','hoy','hobe','thakle','holey','হলে','হয়','হবে','থাকলে','kon','ki','কী','কি']) && !has(l,['pore','পরে']))
+      return fineScenario(Math.min(+nm[1],24), me);
+    // কখন থেকে বকেয়া / ফাইন শুরু / ১৫ তারিখ
+    if(has(l,['kokhon','কখন','kobe','কবে','theke','থেকে','tarikh','তারিখ','15','16','grace','last date','shesh']) && (fineW||baki||has(l,['sud','সুদ','late','deri','দেরি'])) && !has(l,['jonmodin','জন্মদিন','birthday','number','phone']) && (fineW||has(l,['dite hobe','দিতে হবে','dhora','ধরা','shesh','শেষ','moddhe','মধ্যে','por','পর','porjonto','পর্যন্ত','dewa','দেওয়া','dey','jay','যায়','last','deadline','somoy','সময়'])) && !named && !has(l,['loan nibo','ঋণ নেব','apply']))
+      return '📅 <b>কখন বকেয়া, কখন ফাইন?</b><br>• মাসিক জমা আর ঋণের সুদ — দুটোই মাসের <b>১৫ তারিখের মধ্যে</b> দিতে হবে (আগে দিলে সমস্যা নেই)।<br>• <b>১৬ তারিখ থেকে</b> ওই মাস বকেয়া। (ঋণের সুদের নির্ধারিত তারিখ ১ তারিখ হলেও বকেয়া ধরা হয় ১৬ থেকেই।)<br>• <b>২ মাস</b> বকেয়া হলে ১ মাসের হারে ফাইন; ৪ মাসে ২ জোড়া।<br>• ফাইন দেওয়ার পর বকেয়া মাসগুলোর টাকা আলাদাভাবে দিতে হয়।'+(me?'<br><br>আপনার নিজের অবস্থা দেখতে লিখুন: <i>"amar fine keno"</i>':'');
+    // "X-এর কেসটা বুঝিয়ে বলো" — হিসাব + ফাইনের কারণ + দাবি কোথায় আছে, একসাথে
+    if(named && !fineW && has(l,['case','কেস','bujhiye','বুঝিয়ে','explain','somossa','সমস্যা']) && !has(l,['loan','ঋণ','lon','লোন','sud','সুদ','birthday','jonmodin','জন্মদিন','number','phone','ফোন','joma','জমা','payment','পেমেন্ট','rosid','রসিদ']) && tg.length)
+      return duesAnswer(tg[0])+'<br><br>'+fineExplain(tg[0])+'<br><br>'+diagnoseClaim(tg[0]);
+    // আগের ফাইন আর নতুন ফাইনের তফাত
+    if(fineW && !named && has(l,['purano','পুরনো','pran','notun','নতুন','ager','আগের','parthokko','পার্থক্য','difference','dubar','দুবার','dui bar','abar','আবার','biroti','repeat']))
+      return '💸 <b>আগের ফাইন আর নতুন ফাইন:</b>'+bullets(['একই বকেয়া-চলাকালীন (সবচেয়ে পুরনো বকেয়া মাসের ১৬ তারিখ থেকে) আগে যা ফাইন জমা/অপেক্ষায় আছে, সেটা <b>বাদ</b> দিয়ে শুধু বাকিটা চাওয়া হয়।','যেমন ২ মাস বকেয়ায় ফাইন ₹১০০ দিয়েছেন, মাস মেটাননি; ৪ মাসে মোট ফাইন ₹২০০ → এখন চাওয়া হবে <b>₹১০০</b> (₹২০০ − ₹১০০)।','বকেয়া মাস মিটিয়ে ফেললে সেই চলাকালীন শেষ; পরে আবার ২ মাস বকেয়া হলে সেটা নতুন হিসাব — আগের ফাইন তাতে বাদ যায় না।','বাতিল হওয়া ফাইনের দাবি আগে-দেওয়ার হিসাবে ধরা হয় না।','মাসিক জমার ফাইন আর ঋণের সুদের ফাইন আলাদা হিসাব।'])+'<span style="opacity:.8">'+EX_RULE+'</span>';
+    // কেন ফাইন?
+    if(fineW && (why || (named && has(l,['porche','pore','pora','dewa','দেওয়া','dekhacche','দেখাচ্ছে','lagche','লাগছে','lagbe','লাগবে','hocche','হচ্ছে','case','ki karone','কী কারণে']))) && tg.length)
+      return tg.map(fineExplain).join('<br><br>');
+    // জমা/অনুমোদন কেন আসছে না?
+    if((has(l,['approval','অনুমোদন','approve','payment','পেমেন্ট','joma','জমা','taka','টাকা'])) && notYet && (why||notYet) && !has(l,['rosid','রসিদ','receipt','whatsapp','watsapp','app update']) && tg.length){
+      var ap=apprWho(); if((ap.c||ap.a) && !named && !has(l,['amar','আমার','ami','আমি','amake','আমাকে'])){
+        var all=(DATA.paymentRequests||[]).concat(DATA.loanRepayments||[]).filter(function(p){ return p.stage!=='done'&&p.stage!=='rejected'; }), by={};
+        all.forEach(function(p){ by[p.stage]=(by[p.stage]||0)+1; });
+        return '📥 <b>অনুমোদনের বাক্সে কেন আসছে না?</b><br>বাক্সে শুধু সেই দাবি আসে যা <b>আগের ধাপে অনুমোদিত</b> হয়েছে (ক্রম: নগদ-গ্রহীতা → Satyajit Das → Prasun Jyoti)। এই মুহূর্তে অপেক্ষায় আছে: '+(all.length?Object.keys(by).map(function(k){ return (EX_STG[k]||k)+' ধাপে '+bnd(by[k])+'টি'; }).join(', '):'<b>একটাও নেই</b> — কেউ কোনো দাবি জমা দিয়ে অপেক্ষায় রাখেনি')+'।<br>কোনো সদস্যের দাবি আসেনি বলে মনে হলে তাঁর নাম লিখে জিজ্ঞেস করুন (যেমন <i>"Utpal Das er payment keno asche na"</i>) — আমি দেখাব তাঁর দাবি সার্ভারে আছে কিনা।';
+      }
+      return tg.map(diagnoseClaim).join('<br><br>');
+    }
+    // রসিদ নিয়ে সমস্যা
+    if(has(l,['rosid','রসিদ','receipt','screenshot','স্ক্রিনশট','sreenshot','pdf']) && (why||notYet||has(l,['problem','somossa','সমস্যা','mile na','মিলছে না','block','dewa','দেওয়া','upload','attach','bachte','বাছতে','mile','মিলে','atke','আটকে'])))
+      return receiptHelp(l);
+    // মাস বাছা / ফর্ম খুলছে না
+    if(notYet && has(l,['mas','মাস','select','tick','bachte','বাছতে','form','ফর্ম','joma','জমা','sud','সুদ','dec','jan','feb','nov','oct']) && !has(l,['rosid','রসিদ','whatsapp','watsapp','app update']) && tg.length)
+      return diagnoseForm(l,tg[0]);
+    // নতুন ঋণ নিতে পারছি না
+    if(has(l,['loan','ঋণ','rin','লোন','lon']) && has(l,['nite','নিতে','nibo','নেব','apply','abedon','আবেদন','pabo','পাব','pacchi','পাচ্ছি','dey na','দেয় না']) && !has(l,['shodh','sodh','শোধ','porishodh','পরিশোধ','repay','asol','আসল']) && (why||notYet||has(l,['parbo na','পারব না'])) && tg.length) return loanEligibility(tg[0]);
+    // ঋণের আসল শোধ আটকাচ্ছে
+    if(has(l,['loan','ঋণ','rin','লোন']) && has(l,['shodh','sodh','শোধ','porishodh','পরিশোধ','repay','close','bondho','বন্ধ','asol','আসল','principal']) && (why||notYet) && tg.length) return repayBlocked(tg[0]);
+    // OTP আসছে না
+    if(has(l,['otp','ওটিপি','verification','code']) && (notYet||why)) return '🔑 <b>OTP না এলে:</b>'+bullets(['OTP যায় <b>শিটে থাকা আপনার নিজের ইমেইলে</b> — ইনবক্সের পাশাপাশি <b>Spam/Promotions</b> ফোল্ডারও দেখুন','কয়েক মিনিট অপেক্ষা করুন, তারপর দেখুন','ইমেইল ঠিকানাটা শিটে ভুল বা ফাঁকা থাকলে OTP যাবে না — Prasun Jyoti-কে ঠিকানা ঠিক করে দিতে বলুন','তবুও না এলে Prasun Jyoti-কে জানান']);
+    // WhatsApp বোতাম
+    if(has(l,['whatsapp','watsapp','হোয়াটসঅ্যাপ']) && (notYet||why||has(l,['button','bobotam','বোতাম'])))
+      return '📲 <b>WhatsApp বোতাম কাজ না করলে:</b>'+bullets(['<b>কম্পিউটারে:</b> বোতাম চাপলে নতুন ট্যাবে web.whatsapp.com খোলে। সেখানে WhatsApp Web-এ <b>লগইন থাকতে হবে</b> (ফোনের WhatsApp → Linked devices → QR স্ক্যান)। ব্রাউজারের popup বন্ধ থাকলে ট্যাব খুলতে দিন।','<b>ফোনে/অ্যাপে:</b> বোতাম সরাসরি WhatsApp অ্যাপ খোলে। না খুললে "📋 বার্তা কপি" চেপে WhatsApp-এ নিজে পেস্ট করুন।','"📵 নম্বর নেই" লেখা থাকলে সেই সদস্যের নম্বর সদস্য তালিকায় নেই — কপি করে পাঠান।','নতুন বোতাম না দেখালে Ctrl+F5 / অ্যাপ সম্পূর্ণ বন্ধ করে আবার খুলুন।']);
+    // অ্যাপ/সাইট নতুন সংস্করণ পাচ্ছে না
+    if(has(l,['update','আপডেট','notun','নতুন','purono','পুরনো','version','bodlay','বদলায়']) && has(l,['app','অ্যাপ','site','সাইট','page','পাতা']) && (notYet||why||has(l,['hocche','হচ্ছে','hoy','হয়'])))
+      return '🔄 <b>সাইট/অ্যাপ নতুন সংস্করণ না দেখালে:</b>'+bullets(['<b>কম্পিউটারে:</b> Ctrl + F5 (বা ব্রাউজারের cache মুছে) করে আবার খুলুন।','<b>অ্যাপে:</b> অ্যাপ সম্পূর্ণ বন্ধ (force-close) করে আবার খুলুন — নতুন APK নামানোর দরকার নেই, অ্যাপ সরাসরি লাইভ সাইট খোলে।','ইন্টারনেট ধীর হলে প্রথমবার কয়েক সেকেন্ড বেশি লাগতে পারে।','তবুও পুরনো দেখালে একটা স্ক্রিনশট Prasun Jyoti-কে পাঠান।']);
+    return null;
+  }
+  /* নিয়ম নিজে পড়ে উত্তর: কোনো উত্তর না মিললে প্রশ্নের শব্দ দিয়ে নিয়মের তালিকা খুঁজি (সাইটের নিজের নিয়মাবলী থেকে) */
+  var RS_SYN={joma:'জমা',jama:'জমা',chanda:'জমা',taka:'টাকা',tarikh:'তারিখ',fine:'ফাইন',jorimana:'ফাইন',loan:'loan',lon:'loan',rin:'ঋণ',sud:'সুদ',sod:'সুদ',interest:'সুদ',sip:'sip',group:'গ্রুপ',ber:'বেরিয়ে',bereye:'বেরিয়ে',berobo:'বেরিয়ে',mrittu:'মৃত্যু',mara:'মৃত্যু',update:'আপডেট',vul:'ভুল',online:'অনলাইন',screenshot:'স্ক্রিন',rosid:'স্ক্রিন',balance:'ব্যালেন্স',mas:'মাস',month:'মাস',pore:'পর',dite:'দিতে',nite:'নেয়',niyom:'নিয়ম',ghor:'ঘর',pabo:'পারবে',niyechi:'নেয়',neyar:'নেয়ার'};
+  function ruleSearch(t){
+    var RL=(DATA&&DATA.rules)||[]; if(!RL.length) return null;
+    var words=bnNum(nz(t).toLowerCase()).split(/[^a-zঀ-৿0-9%]+/).filter(function(w){ return w.length>=2; }), terms=[];
+    words.forEach(function(w){ var s=RS_SYN[w]; if(s) terms.push(s); else if(/^\d+%?$/.test(w)||/[ঀ-৿]{2,}/.test(w)) terms.push(w); });
+    terms=terms.filter(function(x,i){ return terms.indexOf(x)===i; });
+    if(terms.length<1) return null;
+    var best=[], top=0, SPEC={'sip':1,'মৃত্যু':1,'বেরিয়ে':1,'আপডেট':1,'ব্যালেন্স':1};
+    RL.forEach(function(r,i){ var txt=bnNum(String(r.text).toLowerCase()), sc=0, spec=false; terms.forEach(function(x){ if(txt.indexOf(bnNum(x.toLowerCase()))>=0){ sc++; if(SPEC[x]) spec=true; } }); if(sc>0) best.push({i:i,sc:sc,t:r.text,spec:spec}); if(sc>top) top=sc; });
+    if(top<2 && !best.some(function(b2){ return b2.spec; })) return null;
+    best=best.filter(function(b){ return b.sc===top; }).slice(0,2);
+    return '📜 <b>নিয়মাবলী থেকে যা পেলাম:</b><br>'+best.map(function(b){ return '<b>নিয়ম '+(b.i+1)+':</b> '+b.t; }).join('<br>')+'<br><span style="opacity:.75">প্রশ্নটা ঠিক এই নিয়ম নিয়েই কিনা না মিললে একটু ভেঙে লিখুন (যেমন কোন সদস্যের কথা, কোন মাসের কথা)।</span>';
+  }
   function hdAnswer(t0){
     var ck=closingKind(t0); if(ck) return closingMsg(ck);
     var ac=null; try{ ac=navAction(t0); }catch(eN){ ac=null; } if(ac) return ac;
     try{ ac=taskAction(t0); }catch(eT){ ac=null; } if(ac) return ac;
     try{ ac=apprChatAction(t0); }catch(eAp){ ac=null; } if(ac) return ac;
     try{ ac=reportAction(t0); }catch(eRp){ ac=null; } if(ac) return ac;
+    try{ ac=explainAction(t0); }catch(eEx){ ac=null; } if(ac) return ac;
     try{ ac=loanAction(t0); }catch(eAc){ ac=null; } if(ac) return ac;
     try{ ac=payAction(t0); }catch(eAc2){ ac=null; } if(ac) return ac;
     var t=nz(t0), r=null;
@@ -6147,7 +6326,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     if(ans){ add(ans); return; }
     var best=faqBest(t);
     if(best>=0){ reply(FAQ[best]); }
-    else { add(hdFallback(t)); backBtn('⬅ মেনুতে ফিরুন'); }
+    else { var rsr=null; try{ rsr=ruleSearch(t); }catch(eRs){ rsr=null; } if(rsr){ add(rsr); } else { add(hdFallback(t)); backBtn('⬅ মেনুতে ফিরুন'); } }
   };
   /* FAQ-তে মেলানো: শুধু ৪+ অক্ষরের শব্দ, শব্দের শুরু ধরে (আগের মতো যেকোনো অংশ নয়) */
   function faqBest(t){
