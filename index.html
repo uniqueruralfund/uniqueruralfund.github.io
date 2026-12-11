@@ -1690,7 +1690,7 @@ function openAdminOverviewOverlay(){
     : `<div class="table-scroll" style="max-height:32vh;"><table>
         <thead><tr><th>সদস্য</th><th>ঋণের পরিমাণ</th><th>শেষ কিস্তির তারিখ</th><th>বর্তমান মাসিক সুদ</th><th>বকেয়া মাস</th></tr></thead>
         <tbody>${overdueLoans.map(l=>{
-          const gapMonths = Math.max(0, l.dueDates.filter(d=>parseDMY(d)<=now).length - l.monthsPaid);
+          const gapMonths = Math.max(0, l.dueDates.filter(d=>loanLateDeadline(d)<=now).length - l.monthsPaid);
           return `<tr><td>${l.name}</td><td class="mono">${moneyInt(l.amount)}</td><td class="mono">${l.closingDate}</td><td class="mono" style="color:#B23A2E;">${moneyInt(l.monthlyInterest)}</td><td class="mono">${gapMonths}</td></tr>`;
         }).join('')}</tbody>
       </table></div>`;
@@ -2126,7 +2126,7 @@ function fineLockInfo(targetName, isLoanCheck){
   if(!targetMine) return {locked:false};
   const today = new Date();
   const overdue = isLoanCheck
-    ? targetMine.months.map(m=>({paid:m.amount!==null, deadline:parseDMY(m.due)})).filter(m=>!m.paid && m.deadline<=today)
+    ? targetMine.months.map(m=>({paid:m.amount!==null, deadline:loanLateDeadline(m.due)})).filter(m=>!m.paid && m.deadline<=today)
     : DATA.months.map((mo,i)=>({paid:targetMine.pay[i]>0, deadline:new Date(Number(DATA.year), i, 16)})).filter(m=>!m.paid && m.deadline<=today);
   if(overdue.length < 2) return {locked:false};
   const subTypeText = isLoanCheck ? 'ঋণের সুদের ফাইন' : 'মাসিক জমার ফাইন';
@@ -2245,7 +2245,7 @@ function renderPayment(){
       // this fine is approved and the lock on that tab opens).
       const today = new Date();
       const overdue = isLoanFine
-        ? loanMine.months.map((m,i)=>({label:(i+1)+'ম মাস · '+m.due, paid:m.amount!==null, deadline:parseDMY(m.due)}))
+        ? loanMine.months.map((m,i)=>({label:(i+1)+'ম মাস · '+m.due, paid:m.amount!==null, deadline:loanLateDeadline(m.due)}))
             .filter(m=>!m.paid && m.deadline<=today)
         : DATA.months.map((mo,i)=>({label:mo, paid:mine.pay[i]>0, deadline:new Date(Number(DATA.year), i, 16)}))
             .filter(m=>!m.paid && m.deadline<=today);
@@ -2279,12 +2279,12 @@ function renderPayment(){
       <div class="pay-row" style="margin-top:.8rem;">
         <div class="pay-field" style="flex:0 0 auto;">
           <label class="field-label" for="payAmount">ফাইনের টাকা (প্রতি ২ মাস বকেয়ায় ১ মাসের ফাইন)</label>
-          <input type="number" id="payAmount" class="pay-select mono" min="1" step="1"
-                 value="${initialTotal||''}" data-amount="${initialTotal}" data-rate="${perMonthRate}"
-                 oninput="this.dataset.amount=this.value||0;">
+          <input type="number" id="payAmount" class="pay-select mono" min="1" step="1" readonly tabindex="-1"
+                 style="background:#F4EEDD;cursor:not-allowed;font-weight:700;" title="সিস্টেম নিজে হিসাব করেছে — বদলানো যায় না"
+                 value="${initialTotal||''}" data-amount="${initialTotal}" data-rate="${perMonthRate}">
         </div>
       </div>
-      <p class="hint-text" style="margin:.3rem 0 1rem;">এটা শুধু ফাইনের (জরিমানার) টাকা — নিয়মটা <a href="#" onclick="document.querySelector('[data-page=fine]').click(); return false;">এখানে দেখুন</a>। এটা অনুমোদন হয়ে গেলেই বকেয়া মাসগুলোর আসল জমা <strong>${isLoanFine?'চলতি ঋণের সুদ':'মাসিক জমা'}</strong> ট্যাব থেকে আলাদাভাবে দিতে পারবেন। প্রয়োজনে টাকার অঙ্ক নিজে বদলেও দিতে পারেন।</p>
+      <p class="hint-text" style="margin:.3rem 0 1rem;">এটা শুধু ফাইনের (জরিমানার) টাকা — নিয়মটা <a href="#" onclick="document.querySelector('[data-page=fine]').click(); return false;">এখানে দেখুন</a>। এটা অনুমোদন হয়ে গেলেই বকেয়া মাসগুলোর আসল জমা <strong>${isLoanFine?'চলতি ঋণের সুদ':'মাসিক জমা'}</strong> ট্যাব থেকে আলাদাভাবে দিতে পারবেন। টাকার অঙ্ক সিস্টেম নিজে হিসাব করে দিয়েছে, এটা বদলানো যায় না।</p>
       ${paymentFooterHTML('fine', 0)}` : ''}`;
   } else if(fineLock.locked){
     // A fine is due and Satyajit Das hasn't approved it yet — the member must
@@ -3747,9 +3747,12 @@ function parseDMY(s){
   if(parts.length<3) return new Date(0);
   return new Date(parseInt(parts[2]), months[parts[1]] !== undefined ? months[parts[1]] : 0, parseInt(parts[0]));
 }
+/* বকেয়ার শেষ তারিখ — মাসিক জমা ও ঋণের সুদে একই নিয়ম: মাসের ১৫ তারিখ পর্যন্ত সময়, ১৬ তারিখ থেকে বকেয়া
+   (ঋণের সুদের তারিখ ১ তারিখ হলেও সেই মাসের ১৬ তারিখই ধরা হয়) */
+function loanLateDeadline(dueStr){ var d=parseDMY(dueStr); return d.getDate()<16 ? new Date(d.getFullYear(), d.getMonth(), 16) : d; }
 function loanStatus(loan){
   const today = new Date();
-  const dueObjs = loan.dueDates.map(parseDMY);
+  const dueObjs = loan.dueDates.map(loanLateDeadline);
   const passedCount = dueObjs.filter(d=>d<=today).length;
   const overdue = passedCount > loan.monthsPaid;
   const lastPaidDate = loan.monthsPaid>0 ? loan.dueDates[loan.monthsPaid-1] : null;
@@ -4393,7 +4396,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     }
     var ms=(ln.months||[]).filter(Boolean), today=new Date();
     var paidInst=ms.filter(function(x){return x.amount!==null;});
-    var lateInst=ms.filter(function(x){return x.amount===null && dueInfo2(x.due).d<=today;});
+    var lateInst=ms.filter(function(x){return x.amount===null && loanLateDeadline(x.due)<=today;});
     var out='🏦 <b>চলতি ঋণ: '+rs(ln.amount)+'</b> (নেওয়া '+ln.date+'), মাসিক সুদ '+rs(ln.monthlyInterest)+', শেষ হবে '+(ln.closingDate||'—');
     if(!paidInst.length) out+='<br>• এখনো কোনো মাসের সুদ জমা পড়েনি';
     else {
@@ -4757,7 +4760,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     var un=0; for(var i=0;i<Math.min(curM,12);i++){ if(!((m.pay||[])[i]>0)) un++; }
     var out='⚠️ <b>'+m.name+'-এর ফাইন পরিস্থিতি</b><br>• '+fineStatus(m.name,un,DATA.monthlyContribution||100,'মাসিক জমার ফাইন');
     var ln=(DATA.activeLoans||[]).filter(function(x){return x.name===m.name;})[0];
-    if(ln){ var late=(ln.months||[]).filter(function(z){return z&&z.amount===null&&dueInfo2(z.due).d<=now;}).length; out+='<br>• '+fineStatus(m.name,late,ln.monthlyInterest,'ঋণের সুদের ফাইন'); }
+    if(ln){ var late=(ln.months||[]).filter(function(z){return z&&z.amount===null&&loanLateDeadline(z.due)<=now;}).length; out+='<br>• '+fineStatus(m.name,late,ln.monthlyInterest,'ঋণের সুদের ফাইন'); }
     var fp=(DATA.paymentRequests||[]).filter(function(p){return p.typeLabel==='ফাইন' && String(p.member||'').toLowerCase()===m.name.toLowerCase();});
     if(fp.length) out+='<br>• এ পর্যন্ত ফাইন জমার অনুরোধ: '+fp.length+'টি (সর্বশেষ: '+(fp[0].paymentDate||fp[0].askedAt||'—')+', '+(fp[0].status||'')+')';
     return out+'<br><span style="opacity:.75">হিসাব: প্রতি ২ মাস বকেয়ায় ১ মাসের হারে ফাইন (সাইটের ফাইন পাতার একই নিয়ম); যে মাসের ১৬ তারিখ পার হয়েছে সেটাই বকেয়া।</span>';
@@ -4777,7 +4780,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     var now=new Date(), yr=DATA.year, curM=(String(yr)===String(now.getFullYear()))?(now.getMonth()+(now.getDate()>=16?1:0)):12;
     var rate=DATA.monthlyContribution||100, un=[]; for(var i=0;i<Math.min(curM,12);i++){ if(!((m.pay||[])[i]>0)) un.push(BN_MONTHS[i]); }
     var ln=(DATA.activeLoans||[]).filter(function(x){return x.name===m.name;})[0], lateN=0, intAmt=0, post10=0;
-    if(ln){ (ln.months||[]).forEach(function(z){ if(z&&z.amount===null&&dueInfo2(z.due).d<=now){ lateN++; var post=ln.lastRepaymentDate&&z.dueRaw&&new Date(z.dueRaw)>new Date(ln.lastRepaymentDate); if(post) post10++; intAmt+=Math.round((Number(ln.amount)||0)*(post?0.10:0.01)); } }); }
+    if(ln){ (ln.months||[]).forEach(function(z){ if(z&&z.amount===null&&loanLateDeadline(z.due)<=now){ lateN++; var post=ln.lastRepaymentDate&&z.dueRaw&&new Date(z.dueRaw)>new Date(ln.lastRepaymentDate); if(post) post10++; intAmt+=Math.round((Number(ln.amount)||0)*(post?0.10:0.01)); } }); }
     var mi=ln?(Number(ln.monthlyInterest)||0):0;
     function claim(label){ return (DATA.paymentRequests||[]).filter(function(p){return p.typeLabel==='ফাইন'&&String(p.member||'').toLowerCase()===m.name.toLowerCase()&&String(p.monthLabel||'').indexOf(label)>-1;})[0]; }
     return {rate:rate, un:un, ln:ln, lateN:lateN, intAmt:intAmt, post10:post10, mi:mi, principal:ln?(Number(ln.amount)||0):0,
@@ -4803,7 +4806,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     out+=fineLine(d.cm,d.fm,'মাসিক জমার ফাইন')+fineLine(d.cl,d.fl,'ঋণের সুদের ফাইন');
     if(!d.un.length && !d.lateN) out+='<br>✅ কোনো বকেয়া বা ফাইন নেই।';
     if(d.ln) out+='<br>🏦 চলতি ঋণের আসল: '+rs(d.principal)+' (শেষ তারিখ '+(d.ln.closingDate||'—')+') — এটা উপরের মোটে ধরা নেই। ঋণ পুরো বন্ধ করতে চাইলে সব মিলিয়ে লাগবে <b>'+rs(now+d.principal)+'</b>।';
-    return out+'<br><span style="opacity:.75">হিসাব: যে মাসের ১৬ তারিখ (ঋণের সুদে নির্ধারিত তারিখ) পার হয়েছে সেটাই বকেয়া; ফাইন প্রতি ২ মাস বকেয়ায় ১ মাসের হার — সাইটের নিজস্ব নিয়ম।</span>';
+    return out+'<br><span style="opacity:.75">হিসাব: যে মাসের ১৬ তারিখ পার হয়েছে সেটাই বকেয়া (মাসিক জমা ও ঋণের সুদ, দুটোতেই একই নিয়ম); ফাইন প্রতি ২ মাস বকেয়ায় ১ মাসের হার — সাইটের নিজস্ব নিয়ম।</span>';
   }
   function payoffQ(l){ return has(l,['loan','lone','লোন','ঋণ','rin']) && has(l,['shodh','sodh','শোধ','close','ক্লোজ','bondho','বন্ধ','sesh','শেষ','clear','repay','porishodh','পরিশোধ','mot','মোট','total']) && has(l,['koto','কত','lagbe','লাগবে','dite hobe','দিতে হবে','dite hoy','দিতে হয়','total','মোট','mot','amount','poriman','পরিমাণ']) && !has(l,['kobe','কবে','date','তারিখ','tarikh','ke ke','kara','কারা','kar kar','কার কার','list','তালিকা']); }
   function dueAllQ(l){ return has(l,['total','mot','মোট','sob','সব','pura','পুরো']) && has(l,['due','baki','বাকি','bokeya','বকেয়া','dite hobe','দিতে হবে','dite hoy','দিতে হয়','dena','দেনা']) && !has(l,['ke ke','kara','কারা','kar kar','কার কার','list','তালিকা','kon kon','কোন কোন']); }
@@ -5873,7 +5876,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
         var parts=[];
         if(c>=2){ var cl=claimOf(x.name,'মাসিক জমার ফাইন'); parts.push('মাসিক জমা '+bnd(c)+' মাস বকেয়া → ফাইন '+rsx(Math.floor(c/2)*mRate)+' ('+Math.floor(c/2)+' × '+rsx(mRate)+')'+claimTxt(cl)); }
         var ln=(DATA.activeLoans||[]).filter(function(y){return y.name===x.name;})[0];
-        if(ln){ var late=(ln.months||[]).filter(function(z){return z&&z.amount===null&&dueInfo2(z.due).d<=today2;}).length;
+        if(ln){ var late=(ln.months||[]).filter(function(z){return z&&z.amount===null&&loanLateDeadline(z.due)<=today2;}).length;
           if(late>=2){ var cl2=claimOf(x.name,'ঋণের সুদের ফাইন'); parts.push('ঋণের সুদ '+bnd(late)+' মাস বকেয়া → ফাইন '+rsx(Math.floor(late/2)*ln.monthlyInterest)+' ('+Math.floor(late/2)+' × '+rsx(ln.monthlyInterest)+')'+claimTxt(cl2)); } }
         if(parts.length) fr.push({n:x.name,p:parts});
       });
