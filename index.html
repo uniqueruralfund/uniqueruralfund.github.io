@@ -4230,13 +4230,20 @@ window.bdShare=async function(i){
   const names=(i<0)?BDAY_LIST.map(b=>b.name):[BDAY_LIST[i].name];
   const msg=(names.length===1)?bdMsg(names[0]):bdMsgMany(names);
   const file=BDAY_CARD&&BDAY_CARD.file;
-  if(file && navigator.canShare && navigator.canShare({files:[file]})){
+  const isPhone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+  if(isPhone && file && navigator.canShare && navigator.canShare({files:[file]})){
     try{ await navigator.share({files:[file], text:msg}); bdNote('শেয়ার মেনু খুলেছিল — WhatsApp বেছে গ্রুপে Send চাপুন।'); return; }
     catch(e){ if(e&&e.name==='AbortError') return; }
   }
-  if(file){ const a=document.createElement('a'); a.href=BDAY_CARD.url; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); }
+  // Computer: copy the card image to the clipboard and open WhatsApp Web with the wish text; the user pastes (Ctrl+V) in the chat.
+  let copied=false, clip=null;
+  try{ if(file && navigator.clipboard && window.ClipboardItem && file.type==='image/png'){ clip=navigator.clipboard.write([new window.ClipboardItem({'image/png':file})]); } }catch(e){ clip=null; }
   window.open(bdWaUrl(msg),'_blank','noopener');
-  bdNote(file?'কার্ডের ছবি ডাউনলোড হয়েছে। WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে ছবিটি জুড়ে (attach/paste) Send চাপুন।':'WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে Send চাপুন (কার্ড পাওয়া যায়নি)।');
+  if(clip){ try{ await clip; copied=true; }catch(e){ copied=false; } }
+  if(file && !copied){ const a=document.createElement('a'); a.href=BDAY_CARD.url; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); }
+  bdNote(!file?'WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে Send চাপুন (কার্ড পাওয়া যায়নি)।'
+    :copied?'কার্ডের ছবি কপি হয়েছে, WhatsApp Web-এ বার্তা খুলেছে। গ্রুপ বেছে বার্তার ঘরে Ctrl+V চেপে ছবি বসান, তারপর Send চাপুন।'
+    :'কার্ডের ছবি ডাউনলোড হয়েছে। WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে ছবিটি জুড়ে (attach) Send চাপুন।');
 };
 window.bdCopy=function(i,btn){
   const names=(i<0)?BDAY_LIST.map(b=>b.name):[BDAY_LIST[i].name];
@@ -4268,7 +4275,7 @@ function renderBdayWish(){
     +'<div class="hint">তারিখ বদলে দেখুন: <input type="date" value="'+isoVal+'" onchange="bdPick(this.value)"> '+(BDAY_SEL!==todayMd?'<button type="button" class="hd-go" onclick="bdPickMd(\''+todayMd+'\')">আজ</button>':'')+'</div></div>'
     +'<div class="bday-list">'+people+'</div>'
     +'<div id="bdCardStatus" style="margin-top:.6rem;font-size:.92em"></div><div id="bdNote" style="margin-top:.4rem;font-size:.9em;color:#2E6B4F"></div>'
-    +'<p class="hint-text" style="margin-top:.6rem">"গ্রুপে শেয়ার করুন" চাপলে ফোনে শেয়ার মেনু খুলবে — কার্ডের ছবি আর শুভেচ্ছা-বার্তা একসঙ্গে থাকবে; WhatsApp বেছে গ্রুপে Send চাপুন। কম্পিউটারে WhatsApp Web-এ বার্তা খুলবে আর কার্ডের ছবি ডাউনলোড হবে। Send আপনাকেই চাপতে হবে — সাইট নিজে কিছু পাঠায় না।</p></div>'
+    +'<p class="hint-text" style="margin-top:.6rem">"গ্রুপে শেয়ার করুন" চাপলে ফোনে শেয়ার মেনু খুলবে — কার্ডের ছবি আর শুভেচ্ছা-বার্তা একসঙ্গে থাকবে; WhatsApp বেছে গ্রুপে Send চাপুন। কম্পিউটারে কার্ডের ছবি কপি হবে আর WhatsApp Web-এ বার্তা খুলবে — গ্রুপ বেছে Ctrl+V চেপে ছবি বসিয়ে Send চাপুন। Send আপনাকেই চাপতে হবে — সাইট নিজে কিছু পাঠায় না।</p></div>'
     +'<div class="card"><div class="card-head"><h2>আগামী ৩০ দিনের জন্মদিন</h2><div class="hint">কোনো সারিতে চাপলে সেই দিনের তালিকা খুলবে।</div></div><div class="bday-list">'+up+'</div></div>';
   bdSetStatus(); bdLoadCard();
 }
