@@ -4237,9 +4237,16 @@ window.bdShare=async function(i){
     try{ await navigator.share({files:[file], text:msg}); bdNote('শেয়ার মেনু খুলেছিল — WhatsApp বেছে গ্রুপে Send চাপুন।'); return; }
     catch(e){ if(e&&e.name==='AbortError') return; }
   }
-  // Computer, app or any browser without file sharing: the wish text + a link to the card; WhatsApp shows the card as a link preview.
-  window.open(bdWaUrl(bdWithLink(msg)),'_blank','noopener');
-  bdNote('WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে Send চাপুন। বার্তার নিচে কার্ডের ছবি প্রিভিউ হিসেবে দেখাবে (কয়েক সেকেন্ড লাগতে পারে)।');
+  // Computer: copy the card image FIRST (browser refuses a clipboard write once the WhatsApp tab has focus), then open WhatsApp Web with the wish text;
+  // the user presses Ctrl+V in the chat -> card with the wish as its caption, in one message.
+  // App view / clipboard refused: the wish text + a link to the card (WhatsApp may show it as a preview).
+  let copied=false;
+  if(!isPhone && file && navigator.clipboard && window.ClipboardItem && file.type==='image/png'){
+    try{ await navigator.clipboard.write([new window.ClipboardItem({'image/png':file})]); copied=true; }catch(e){ copied=false; }
+  }
+  window.open(bdWaUrl(copied?msg:bdWithLink(msg)),'_blank','noopener');
+  bdNote(copied?'কার্ডের ছবি কপি হয়েছে, WhatsApp Web-এ বার্তা খুলেছে। গ্রুপ বেছে বার্তার ঘরে Ctrl+V চেপে ছবি বসান, তারপর Send চাপুন।'
+    :'WhatsApp-এ বার্তা খুলেছে, নিচে কার্ডের লিংক আছে — গ্রুপ বেছে Send চাপুন।');
 };
 window.bdCopy=function(i,btn){
   const names=(i<0)?BDAY_LIST.map(b=>b.name):[BDAY_LIST[i].name];
