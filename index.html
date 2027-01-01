@@ -5800,6 +5800,31 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     return {noSave:true, html:'<b>📲 বাকি বা ফাইন আছে এমন '+bnd(list.length)+' জন — মোট '+rs(tot)+'</b><br><span style="font-size:.88em;opacity:.85">"📲 WhatsApp" চাপলে আপনার WhatsApp ওই সদস্যের নম্বরে আগে থেকে লেখা বার্তাসহ খুলবে — <b>Send আপনি চাপবেন</b>, সাইট নিজে কিছু পাঠায় না। হিসাব সাইটের ফাইন/বকেয়ার নিজস্ব নিয়মে।</span><br>'
       +'<button type="button" class="hd-go" style="margin:.4rem 0" onclick="hdWaCopy(this,-1)">📋 গ্রুপের জন্য সবার তালিকা কপি করুন</button>'+rows};
   }
+  /* নতুন বছরের শিট চালু — গ্রুপে পাঠানোর তৈরি বার্তা (কোনো টাকার অঙ্ক নেই; পাঠানো ব্যবহারকারীর হাতে) */
+  function waAnnounceMsg(){
+    var y=(typeof DATA!=='undefined'&&DATA&&DATA.year)?DATA.year:new Date().getFullYear();
+    return '🌟 *Unique Rural Fund* 🌟\n\nসম্মানিত সদস্যবৃন্দ,\n'+y+' সালের ফান্ড শিট আজ থেকে চালু হয়েছে। সাইট ও অ্যাপে এখন '+y+' সালের হিসাব দেখা যাবে, আর পেমেন্ট ও ঋণের সব কাজ '+y+' সালের শিটে হবে।\n\nআপনার জমা, ব্যালেন্স ও ঋণের তথ্য আগের মতোই লগইন করে দেখতে পারবেন:\nhttps://uniqueruralfund.github.io/\n\nকোনো তথ্য ভুল মনে হলে বা সমস্যা হলে Prasun Jyoti-কে জানান।\n\nধন্যবাদ 🙏\nUnique Rural Fund';
+  }
+  function waShareUrl(msg){
+    var mob=/Android|iPhone|iPad|iPod|Mobile/i.test((typeof navigator!=='undefined'&&navigator.userAgent)||'');
+    return (mob?'https://wa.me/?text=':'https://web.whatsapp.com/send?text=')+encodeURIComponent(msg);
+  }
+  function waAnnounceCard(){
+    var msg=waAnnounceMsg();
+    HD.waAnn=msg;
+    function esc(t){ return String(t).replace(/[<>&"]/g,function(c){ return {'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]; }); }
+    return {noSave:true, html:'<b>📣 গ্রুপে পাঠানোর বার্তা তৈরি</b><br><span style="font-size:.88em;opacity:.85">"📲 WhatsApp-এ পাঠান" চাপলে WhatsApp খুলবে, বার্তা লেখা অবস্থায়। গ্রুপ বেছে আপনি নিজে Send চাপবেন — সাইট নিজে কিছু পাঠায় না।</span>'
+      +'<div style="margin:.55rem 0;padding:.5rem .65rem;border:1px solid #E7C877;border-radius:8px;background:#fff;white-space:pre-wrap;font-size:.92em">'+esc(msg)+'</div>'
+      +'<a href="'+waShareUrl(msg)+'" target="_blank" rel="noopener" class="hd-go" style="display:inline-block;text-decoration:none;margin:.25rem .35rem 0 0">📲 WhatsApp-এ পাঠান</a>'
+      +'<button type="button" class="hd-go" style="margin-top:.25rem" onclick="hdWaAnnCopy(this)">📋 বার্তা কপি</button>'};
+  }
+  window.hdWaAnnCopy=function(btn){
+    var text=HD.waAnn; if(!text) return;
+    var old=btn.textContent;
+    function done(){ btn.textContent='✅ কপি হয়েছে'; setTimeout(function(){ btn.textContent=old; },1800); }
+    try{ navigator.clipboard.writeText(text).then(done,function(){ window.prompt('কপি করে নিন:',text); }); }
+    catch(e){ window.prompt('কপি করে নিন:',text); }
+  };
   window.hdWaCopy=function(btn,i){
     var W=HD.wa; if(!W) return;
     var text=(i<0)?W.group:(W.persons[i]&&W.persons[i].msg); if(!text) return;
@@ -5814,6 +5839,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     if(!w.c && !w.a) return null;
     if(has(l,['kivabe','kibhabe','keno','কেন','কীভাবে','niyom','নিয়ম','kobe','কবে'])) return null;
     if((w.a||w.c) && has(l,['whatsapp','watsapp','whatsup','হোয়াটসঅ্যাপ','হোয়াটসঅ্যাপে','হোয়াটস']) && has(l,['baki','বাকি','fine','ফাইন','bokeya','বকেয়া','list','talika','তালিকা','jader','যাদের'])) return waCard();
+    if((w.a||w.c) && has(l,['whatsapp','watsapp','whatsup','হোয়াটসঅ্যাপ','হোয়াটসঅ্যাপে','হোয়াটস']) && has(l,['janao','jana','জানাও','জানান','ghoshona','ঘোষণা','announce','notice','নোটিশ','live','লাইভ','chalu','চালু','sheet','শিট','নতুন','notun','bochor','বছর'])) return waAnnounceCard();
     if(w.a && has(l,['rosid','রসিদ','receipt','rasid']) && has(l,['chabi','চাবি','purono','পুরনো','puran','old','key']) && has(l,['bosao','বসাও','bosan','dao','দাও','koro','করো','dekhao','দেখাও','dekhi','list'])){
       return asyncCard('পুরনো রসিদের তালিকা বানানো হচ্ছে… (এখনো কিছু লেখা হবে না)',{action:'backfillReceiptKeys',dryRun:true});
     }
