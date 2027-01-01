@@ -4203,6 +4203,8 @@ function bdMsg(name){
 function bdMsgMany(names){
   return '🎂 *আজ আমাদের পরিবারের '+names.length+' জনের জন্মদিন!* 🎂\n\n'+names.map(n=>'🎁 '+n).join('\n')+'\n\nUnique Rural Fund পরিবারের পক্ষ থেকে আপনাদের সবাইকে জন্মদিনের আন্তরিক শুভেচ্ছা ও অভিনন্দন। 🎉\nআপনাদের জীবন সুস্থ, সুখী ও আনন্দময় হোক — এই কামনা করি।\n\nশুভেচ্ছান্তে,\nUnique Rural Fund পরিবার 🙏';
 }
+const BD_CARD_PAGE='https://uniqueruralfund.github.io/card.html';
+function bdWithLink(msg){ return msg+'\n\n🎂 কার্ড: '+BD_CARD_PAGE; }
 function bdWaUrl(msg){
   const mob=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'');
   return (mob?'https://wa.me/?text=':'https://web.whatsapp.com/send?text=')+encodeURIComponent(msg);
@@ -4235,22 +4237,16 @@ window.bdShare=async function(i){
     try{ await navigator.share({files:[file], text:msg}); bdNote('শেয়ার মেনু খুলেছিল — WhatsApp বেছে গ্রুপে Send চাপুন।'); return; }
     catch(e){ if(e&&e.name==='AbortError') return; }
   }
-  // Computer: copy the card image to the clipboard and open WhatsApp Web with the wish text; the user pastes (Ctrl+V) in the chat.
-  let copied=false, clip=null;
-  try{ if(file && navigator.clipboard && window.ClipboardItem && file.type==='image/png'){ clip=navigator.clipboard.write([new window.ClipboardItem({'image/png':file})]); } }catch(e){ clip=null; }
-  window.open(bdWaUrl(msg),'_blank','noopener');
-  if(clip){ try{ await clip; copied=true; }catch(e){ copied=false; } }
-  if(file && !copied){ const a=document.createElement('a'); a.href=BDAY_CARD.url; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); }
-  bdNote(!file?'WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে Send চাপুন (কার্ড পাওয়া যায়নি)।'
-    :copied?'কার্ডের ছবি কপি হয়েছে, WhatsApp Web-এ বার্তা খুলেছে। গ্রুপ বেছে বার্তার ঘরে Ctrl+V চেপে ছবি বসান, তারপর Send চাপুন।'
-    :'কার্ডের ছবি ডাউনলোড হয়েছে। WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে ছবিটি জুড়ে (attach) Send চাপুন।');
+  // Computer, app or any browser without file sharing: the wish text + a link to the card; WhatsApp shows the card as a link preview.
+  window.open(bdWaUrl(bdWithLink(msg)),'_blank','noopener');
+  bdNote('WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে Send চাপুন। বার্তার নিচে কার্ডের ছবি প্রিভিউ হিসেবে দেখাবে (কয়েক সেকেন্ড লাগতে পারে)।');
 };
 window.bdCopy=function(i,btn){
   const names=(i<0)?BDAY_LIST.map(b=>b.name):[BDAY_LIST[i].name];
   const msg=(names.length===1)?bdMsg(names[0]):bdMsgMany(names);
   const old=btn.textContent;
   function done(){ btn.textContent='✅ কপি হয়েছে'; setTimeout(()=>{btn.textContent=old;},1800); }
-  try{ navigator.clipboard.writeText(msg).then(done,()=>window.prompt('কপি করে নিন:',msg)); }catch(e){ window.prompt('কপি করে নিন:',msg); }
+  try{ navigator.clipboard.writeText(bdWithLink(msg)).then(done,()=>window.prompt('কপি করে নিন:',bdWithLink(msg))); }catch(e){ window.prompt('কপি করে নিন:',bdWithLink(msg)); }
 };
 window.bdPick=function(iso){ const q=String(iso||'').split('-'); if(q.length===3){ BDAY_SEL=q[1]+'-'+q[2]; renderBdayWish(); } };
 window.bdPickMd=function(md){ BDAY_SEL=md; renderBdayWish(); };
@@ -4275,7 +4271,7 @@ function renderBdayWish(){
     +'<div class="hint">তারিখ বদলে দেখুন: <input type="date" value="'+isoVal+'" onchange="bdPick(this.value)"> '+(BDAY_SEL!==todayMd?'<button type="button" class="hd-go" onclick="bdPickMd(\''+todayMd+'\')">আজ</button>':'')+'</div></div>'
     +'<div class="bday-list">'+people+'</div>'
     +'<div id="bdCardStatus" style="margin-top:.6rem;font-size:.92em"></div><div id="bdNote" style="margin-top:.4rem;font-size:.9em;color:#2E6B4F"></div>'
-    +'<p class="hint-text" style="margin-top:.6rem">"গ্রুপে শেয়ার করুন" চাপলে ফোনে শেয়ার মেনু খুলবে — কার্ডের ছবি আর শুভেচ্ছা-বার্তা একসঙ্গে থাকবে; WhatsApp বেছে গ্রুপে Send চাপুন। কম্পিউটারে কার্ডের ছবি কপি হবে আর WhatsApp Web-এ বার্তা খুলবে — গ্রুপ বেছে Ctrl+V চেপে ছবি বসিয়ে Send চাপুন। Send আপনাকেই চাপতে হবে — সাইট নিজে কিছু পাঠায় না।</p></div>'
+    +'<p class="hint-text" style="margin-top:.6rem">"গ্রুপে শেয়ার করুন" চাপলে — ফোনের Chrome-এ শেয়ার মেনু খুলবে, কার্ডের ছবি আর শুভেচ্ছা-বার্তা একসঙ্গে থাকবে; WhatsApp বেছে গ্রুপে Send চাপুন। কম্পিউটারে বা অ্যাপে WhatsApp-এ বার্তা খুলবে, নিচে কার্ডের লিংক থাকবে (WhatsApp নিজেই ছবি দেখাবে)। Send আপনাকেই চাপতে হবে — সাইট নিজে কিছু পাঠায় না।</p></div>'
     +'<div class="card"><div class="card-head"><h2>আগামী ৩০ দিনের জন্মদিন</h2><div class="hint">কোনো সারিতে চাপলে সেই দিনের তালিকা খুলবে।</div></div><div class="bday-list">'+up+'</div></div>';
   bdSetStatus(); bdLoadCard();
 }
