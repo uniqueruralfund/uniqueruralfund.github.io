@@ -6300,7 +6300,23 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       var cur=(String(year)===String(N.getFullYear()))?(N.getMonth()+(N.getDate()>=16?1:0)):12, rows=[];
       mem.forEach(function(m){ var u=[]; for(var i=0;i<Math.min(cur,12);i++){ if(!(m.pay[i]>0)) u.push(BN_MONTHS[i]); } if(u.length) rows.push({n:m.name,u:u}); });
       rows.sort(function(a,b){return b.u.length-a.u.length;});
-      if(!rows.length) return 'এ পর্যন্ত সবার মাসিক জমা হালনাগাদ আছে ✅';
+      // প্রশ্নে নির্দিষ্ট মাসের নাম থাকলে (যেমন "Jan-27", "জানুয়ারি") সেই মাসেরই উত্তর — ১৬ তারিখ পার না হলেও
+      var askedM=monthAsked(l);
+      if(askedM>=0){
+        var pdM=mem.filter(function(m){ return m.pay[askedM]>0; }), upM=mem.filter(function(m){ return !(m.pay[askedM]>0); });
+        var headM=BN_MONTHS[askedM]+' '+year;
+        if(!upM.length) return '✅ '+headM+'-এ সবাই মাসিক জমা দিয়েছেন ('+pdM.length+' জন)।';
+        return '<b>'+headM+'-এ এখনো জমা দেননি ('+upM.length+' জন)</b>, জমা দিয়েছেন '+pdM.length+' জন:<br>'+bullets(upM.map(function(m){ return m.name; }))
+          +(askedM<cur?'':'<br><span style="font-size:.88em;opacity:.85">ℹ️ এটা এখনো বকেয়া নয় — মাসের ১৬ তারিখ পর্যন্ত জমা দেওয়ার সময় আছে।</span>');
+      }
+      if(!rows.length){
+        var noteM='';
+        if(String(year)===String(N.getFullYear()) && N.getDate()<16){
+          var upNow=mem.filter(function(m){ return !(m.pay[N.getMonth()]>0); }).length;
+          if(upNow) noteM='<br><span style="font-size:.88em;opacity:.85">ℹ️ '+BN_MONTHS[N.getMonth()]+' মাসের জমা ১৬ তারিখ পর্যন্ত দেওয়া যায়, তাই এখনো বকেয়া ধরা হয়নি। এই মাসে এখনো জমা দেননি '+upNow+' জন — নাম দেখতে লিখুন "'+BN_MONTHS[N.getMonth()]+' মাসের জমা বাকি কার কার"।</span>';
+        }
+        return 'এ পর্যন্ত কোনো মাসের জমা বকেয়া নেই ✅'+noteM;
+      }
       return '<b>মাসিক জমা বাকি ('+rows.length+' জনের):</b><br>'+bullets(rows.map(function(r){ return r.n+' — '+r.u.length+' মাস ('+r.u.join(', ')+')'; }));
     }
     // এই মাসে কারা জমা দিয়েছে
