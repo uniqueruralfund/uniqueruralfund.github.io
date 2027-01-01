@@ -1053,7 +1053,7 @@ function updateEditBtn(){
   const loanNotifBtn = document.getElementById('loanNotifAdminBtn');
   if(loanNotifBtn) loanNotifBtn.hidden = !canApprove();   // Satyajit Das ও Prasun Jyoti
   const bdayNavBtn = document.querySelector('#navlist button[data-page="bdaywish"]');
-  if(bdayNavBtn) bdayNavBtn.hidden = !isPrasunOnly();   // only Prasun Jyoti sees the birthday-wish page
+  if(bdayNavBtn) bdayNavBtn.hidden = !canBdayWish();   // Prasun Jyoti + four named members see the birthday-wish page
   const adminOverviewBtn = document.getElementById('adminOverviewBtn');
   if(adminOverviewBtn) adminOverviewBtn.hidden = !canApprove();   // Satyajit Das ও Prasun Jyoti
 }
@@ -1796,6 +1796,14 @@ function isPrasunOnly(){
   if(!memberSession) return false;
   const n = memberSession.userId.toLowerCase();
   return n === ADMIN_NAME.toLowerCase() || n.indexOf('prasun') > -1;
+}
+
+// Birthday-wish page: Prasun Jyoti plus these four members (exact sheet names). UI-level only, like the other admin checks.
+const BDAY_WISH_USERS = ['satyajit das','pijush pramanick','sauvik das','purbayan pramanick'];
+function canBdayWish(){
+  if(!memberSession) return false;
+  if(isPrasunOnly()) return true;
+  return BDAY_WISH_USERS.indexOf(String(memberSession.userId||'').trim().toLowerCase()) > -1;
 }
 
 let payType = 'contribution';
@@ -4252,7 +4260,7 @@ window.bdCopy=function(i,btn){
 window.bdPick=function(iso){ const q=String(iso||'').split('-'); if(q.length===3){ BDAY_SEL=q[1]+'-'+q[2]; renderBdayWish(); } };
 window.bdPickMd=function(md){ BDAY_SEL=md; renderBdayWish(); };
 function renderBdayWish(){
-  if(!isPrasunOnly()){ pageBody.innerHTML='<div class="card"><p>এই পাতা শুধু Prasun Jyoti-র জন্য।</p></div>'; return; }
+  if(!canBdayWish()){ pageBody.innerHTML='<div class="card"><p>এই পাতা সবার জন্য নয়।</p></div>'; return; }
   const now=new Date(), pad=n=>String(n).padStart(2,'0'), todayMd=pad(now.getMonth()+1)+'-'+pad(now.getDate());
   if(!BDAY_SEL) BDAY_SEL=todayMd;
   const [sm,sd]=BDAY_SEL.split('-');
@@ -6281,7 +6289,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       return '⏳ অনুমোদনের ধাপ: সংগ্রাহক ('+(DATA.collectorName||'')+') যাচাই → Prasun Jyoti চূড়ান্ত অনুমোদন। '+apprTimeText()+' আপনার পেমেন্ট কোন ধাপে আছে তা পেমেন্ট পাতায় "অপেক্ষমাণ অনুরোধ"-এ দেখা যায়।';
     }
     if(has(l,['menu','page','pata','পাতা','মেনু']) && has(l,['ki ki','কী কী','list','koyta','ache','আছে','কোথায়','kothay'])){
-      var pgs=(typeof pages!=='undefined'?pages:[]).filter(function(p){return p.id!=='bdaywish' || (typeof isPrasunOnly==='function' && isPrasunOnly());}).map(function(p){return p.label;});
+      var pgs=(typeof pages!=='undefined'?pages:[]).filter(function(p){return p.id!=='bdaywish' || (typeof canBdayWish==='function' && canBdayWish());}).map(function(p){return p.label;});
       return '📂 সাইডবারের মেনু: '+(pgs.length?pgs.join(' • '):'Overview, সদস্য তালিকা, মাসিক জমা, ঋণ হিসাব, পেমেন্ট…');
     }
     // ---- ফান্ড কবে শুরু ----
