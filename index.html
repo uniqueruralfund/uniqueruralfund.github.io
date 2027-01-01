@@ -3908,9 +3908,10 @@ function renderOverview(){
   const monthlyTotals = DATA.months.map((_,i)=> DATA.contributions.reduce((s,m)=>s+m.pay[i],0));
   const loanSum = DATA.activeLoans.reduce((s,l)=>s+l.amount,0);
   // মোট ব্যালেন্স breaks down into: cash currently in hand, principal out on
-  // active loans, and everything else (accrued interest/fine earnings etc.
-  // already folded into Total Balance but not separately tracked here).
+  // active loans, and the rest — which is the SIP deposit (checked below against the SIP cell).
   const otherBalance = Math.max(0, (fs.totalBalance||0) - (fs.availableBalance||0) - loanSum);
+  // Label it SIP only when the leftover really equals the SIP cell; otherwise stay generic (never claim interest/fine).
+  const otherLabel = (fs.sip && Math.abs(otherBalance - fs.sip) < 0.5) ? 'SIP' : 'অন্যান্য (SIP ইত্যাদি)';
   pageBody.innerHTML = `
     <div class="stat-grid">
       <div class="stat"><div class="k">মোট ব্যালেন্স</div><div class="v gold mono">${money(fs.totalBalance)}</div></div>
@@ -3936,7 +3937,7 @@ function renderOverview(){
         ${svgPieChart([
           {label:'হাতে থাকা ব্যালেন্স', value:fs.availableBalance||0, color:'#2E6B4F'},
           {label:'চলতি ঋণে বিতরণ করা', value:loanSum, color:'#B8892B'},
-          {label:'অন্যান্য (সুদ/ফাইন আয় ইত্যাদি)', value:otherBalance, color:'#9C8465'}
+          {label:otherLabel, value:otherBalance, color:'#9C8465'}
         ])}
       </div>
     </div>
