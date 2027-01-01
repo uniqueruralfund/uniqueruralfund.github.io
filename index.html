@@ -3807,14 +3807,15 @@ const pages = [
   {id:"urgentloan", label:"🚨 জরুরি আবেদন"},
   {id:"loanrepay", label:"ঋণ পরিশোধ"},
   {id:"fine",     label:"ফাইন"},
+  {id:"earnings", label:"সুদ + ফাইন আদায়"},
   {id:"rules",    label:"নিয়মাবলী"},
   {id:"birthdays",label:"জন্মদিন"},
   {id:"history",  label:"বছরের ইতিহাস"},
   {id:"cashconfirm", label:"নগদ প্রাপ্তি নিশ্চিতকরণ"},
   {id:"usageguide", label:"কীভাবে ব্যবহার করবেন"}
 ];
-const bnNum = ["০১","০২","০৩","০৪","০৫","০৬","০৭","০৮","০৯","১০","১১","১২","১৩","১৪"];
-const pageTitles = {overview:"Overview", members:"সদস্য তালিকা", contrib:"মাসিক জমা", loans:"ঋণ হিসাব", payment:"পেমেন্ট", loanrequest:"ঋণের আবেদন", urgentloan:"🚨 জরুরি আবেদন", loanrepay:"ঋণ পরিশোধ", fine:"ফাইন", rules:"নিয়মাবলী", birthdays:"জন্মদিন", history:"বছরের ইতিহাস", cashconfirm:"নগদ প্রাপ্তি নিশ্চিতকরণ", usageguide:"কীভাবে ব্যবহার করবেন"};
+const bnNum = ["০১","০২","০৩","০৪","০৫","০৬","০৭","০৮","০৯","১০","১১","১২","১৩","১৪","১৫"];
+const pageTitles = {overview:"Overview", members:"সদস্য তালিকা", contrib:"মাসিক জমা", loans:"ঋণ হিসাব", payment:"পেমেন্ট", loanrequest:"ঋণের আবেদন", urgentloan:"🚨 জরুরি আবেদন", loanrepay:"ঋণ পরিশোধ", fine:"ফাইন", get earnings(){ return (typeof DATA!=="undefined"&&DATA&&DATA.year?DATA.year+"-এ ":"")+"সুদ + ফাইন আদায়"; }, rules:"নিয়মাবলী", birthdays:"জন্মদিন", history:"বছরের ইতিহাস", cashconfirm:"নগদ প্রাপ্তি নিশ্চিতকরণ", usageguide:"কীভাবে ব্যবহার করবেন"};
 const navlist = document.getElementById('navlist');
 navlist.innerHTML = pages.map((p,i)=> `<button data-page="${p.id}" class="${i===0?'active':''}"><span class="n">${bnNum[i]}</span>${p.label}</button>`).join('');
 navlist.addEventListener('click', e=>{
@@ -4211,7 +4212,22 @@ function renderHistory(){
     </div>`;
 }
 
-const renderers = {overview:renderOverview, members:renderMembers, contrib:renderContrib, loans:renderLoans, payment:renderPayment, loanrequest:renderLoanRequest, urgentloan:renderUrgentLoan, loanrepay:renderLoanRepay, fine:renderFine, rules:renderRules, birthdays:renderBirthdays, history:renderHistory, cashconfirm:renderCashConfirm, usageguide:renderUsageGuide};
+function renderEarnings(){
+  const fs = DATA.fundSummary || {};
+  const prev = Number(DATA.year) - 1;
+  pageBody.innerHTML = `
+    <div class="stat-grid">
+      <div class="stat"><div class="k">${prev} পর্যন্ত সুদ আয়</div><div class="v mono">${money(fs.interestUpto)}</div></div>
+      <div class="stat"><div class="k">${DATA.year}-এ ফাইন আদায় (ঋণ + মাসিক)</div><div class="v mono">${money(fs.earningsFine)}</div></div>
+      <div class="stat"><div class="k">এখন পর্যন্ত মোট আয় (সুদ + ফাইন)</div><div class="v gold mono">${money(fs.earningsTotalTillNow)}</div></div>
+    </div>
+    <div class="foot-help">
+      <h3>এই হিসাব কীভাবে আসে</h3>
+      <p>তিনটি অঙ্কই সরাসরি ফান্ড শিটের ${DATA.year} ট্যাব থেকে আসে। ফাইন অনুমোদন হলে নিজে থেকে যোগ হয়ে অঙ্ক বদলে যায়।</p>
+    </div>`;
+}
+
+const renderers = {overview:renderOverview, members:renderMembers, contrib:renderContrib, loans:renderLoans, payment:renderPayment, loanrequest:renderLoanRequest, urgentloan:renderUrgentLoan, loanrepay:renderLoanRepay, fine:renderFine, earnings:renderEarnings, rules:renderRules, birthdays:renderBirthdays, history:renderHistory, cashconfirm:renderCashConfirm, usageguide:renderUsageGuide};
 function renderPage(id){
   if(!DATA) return;
   pageTitle.textContent = (bnNum[pages.findIndex(p=>p.id===id)]) + " " + pageTitles[id];
@@ -5415,7 +5431,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     ['rules',['niyomaboli','নিয়মাবলী','niyom','নিয়ম','rules']],
     ['overview',['overview','ওভারভিউ','home','হোম','dashboard','ড্যাশবোর্ড','prothom pata','প্রথম পাতা']]
   ];
-  var PAGE_LABEL={overview:'Overview',members:'সদস্য তালিকা',contrib:'মাসিক জমা',loans:'ঋণ হিসাব',payment:'পেমেন্ট',loanrequest:'ঋণের আবেদন',urgentloan:'🚨 জরুরি আবেদন',loanrepay:'ঋণ পরিশোধ',fine:'ফাইন',rules:'নিয়মাবলী',birthdays:'জন্মদিন',history:'বছরের ইতিহাস',cashconfirm:'নগদ প্রাপ্তি নিশ্চিতকরণ',usageguide:'কীভাবে ব্যবহার করবেন'};
+  var PAGE_LABEL={overview:'Overview',members:'সদস্য তালিকা',contrib:'মাসিক জমা',loans:'ঋণ হিসাব',payment:'পেমেন্ট',loanrequest:'ঋণের আবেদন',urgentloan:'🚨 জরুরি আবেদন',loanrepay:'ঋণ পরিশোধ',fine:'ফাইন',earnings:'সুদ + ফাইন আদায়',rules:'নিয়মাবলী',birthdays:'জন্মদিন',history:'বছরের ইতিহাস',cashconfirm:'নগদ প্রাপ্তি নিশ্চিতকরণ',usageguide:'কীভাবে ব্যবহার করবেন'};
   function openMenuPage(id){
     var bt=document.querySelector('#navlist button[data-page="'+id+'"]'); if(!bt) return false;
     var p=document.getElementById('hdPanel'); if(p) p.hidden=true; bt.click(); return true;
