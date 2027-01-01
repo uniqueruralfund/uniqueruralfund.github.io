@@ -4341,6 +4341,21 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
   /* ---- সদস্যের হিসাব নিয়ে প্রশ্ন (বাংলা বা Banglish) — লাইভ ডেটা থেকে উত্তর ---- */
   var BN_MONTHS=['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'];
   function rs(n){ return '₹'+Number(n||0).toLocaleString('en-IN'); }
+  /* আয়ের লাইন: শিটে "Earnings From Interest Upto (গত বছর)" আলাদা ঘর থাকলে সেটা "গত বছর পর্যন্ত" বলে দেখায়, নইলে পুরোনো রীতিতে */
+  function earnLine(fs,year){
+    var fine=Math.round(fs.earningsFine||0);
+    if(fs.interestUpto!==null && fs.interestUpto!==undefined){
+      return (Number(year)-1)+' পর্যন্ত সুদ আয় <b>'+rs(Math.round(fs.interestUpto))+'</b>, '+year+'-এ ফাইন আদায় <b>'+rs(fine)+'</b>'
+        +((fs.earningsTotalTillNow!==null&&fs.earningsTotalTillNow!==undefined)?', এখন পর্যন্ত মোট আয় (সুদ + ফাইন) <b>'+rs(Math.round(fs.earningsTotalTillNow))+'</b>':'');
+    }
+    return year+' সালে এ পর্যন্ত সুদ আয় <b>'+rs(Math.round(fs.earningsInterest||0))+'</b>, ফাইন আয় <b>'+rs(fine)+'</b>';
+  }
+  /* মাসের ১৬ তারিখের আগে চলতি মাসের জমা না পড়লে: বকেয়া নয়, কিন্তু জমা পড়েনি — দুটোই বলা */
+  function curMonthNote(pay,year){
+    var n=new Date(); if(String(year)!==String(n.getFullYear())||n.getDate()>=16||(pay&&pay[n.getMonth()]>0)) return '';
+    return '<br><span style="font-size:.88em;opacity:.85">ℹ️ '+BN_MONTHS[n.getMonth()]+' মাসের জমা ১৬ তারিখ পর্যন্ত দেওয়া যায়, তাই এখনো বকেয়া ধরা হয়নি — তবে জমা এখনো পড়েনি।</span>';
+  }
+  function balLine(m){ return (m&&m.totalBalance!==null&&m.totalBalance!==undefined&&m.totalBalance!=='')?'<br>💰 মোট ব্যালেন্স (শুরু থেকে এ পর্যন্ত): <b>'+rs(m.totalBalance)+'</b>':''; }
   function has(t, list){
     var words=t.split(/[^a-zঀ-৿]+/).filter(Boolean);
     return list.some(function(k){ k=k.trim(); return /^[a-z]+$/.test(k) ? words.some(function(w){return w===k||(k.length>=4&&w.indexOf(k)===0);}) : t.indexOf(k)>=0; });
@@ -4484,7 +4499,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     if(!any(['ke','কে','keu','কেউ','kake','কাকে','kon','কোন','kara','কারা'])) return false;
     if(!any(['kore','korey','dey','dei','den','diye','deya','করে','দেয়','দেন','দিয়ে','দেওয়া'])) return false;
     if(!has(l,['joma','jama','জমা','payment','pement','পেমেন্ট','taka','টাকা','chanda','চাঁদা'])) return false;
-    if(has(l,['approve','onumodon','অনুমোদন','kobe','কবে','date','তারিখ','tarikh','late','deri','দেরি','fine','ফাইন','baki','বাকি','bokeya','বকেয়া','dey ni','dei ni'])) return false;
+    if(has(l,['approve','onumodon','অনুমোদন','kobe','কবে','date','তারিখ','tarikh','late','deri','দেরি','fine','ফাইন','baki','বাকি','bokeya','বকেয়া','dey ni','dei ni','dey nai','dei nai','den nai','deya nai','dilo nai','dilen nai','deyni','deini','denni','dey nei','dei nei','den nei','deya nei','dilo nei','dilen nei'])) return false;
     return true;
   }
   function submitters(name){
@@ -4511,7 +4526,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     if(typeof DATA==='undefined' || !DATA || !DATA.contributions) return null;
     var found=findMembers(t);
     var SELF_TOPIC=has(t.toLowerCase(),['due','total','mot','মোট','dena','দেনা','poriman','পরিমাণ','dite hobe','দিতে হবে','joma','jama','জমা','loan','lone','লোন','ঋণ','sud','সুদ','interest','intrest','taka','টাকা','hisab','হিসাব','detail','details','বিস্তারিত','baki','বাকি','bokeya','বকেয়া','fine','ফাইন','payment','পেমেন্ট','birthday','jonmodin','জন্মদিন','number','phone','mobile','নম্বর','profile','প্রোফাইল','sob','সব','tothyo','তথ্য','status','kobe','কবে','balance','approve','onumodon','অনুমোদন','report','summary','last','shesh','sesh','ranking','kotobar','কতবার','repay','principal']);
-    if(!found.length && typeof memberSession!=='undefined' && memberSession && SELF_TOPIC && has(t.toLowerCase(),['amar','amr','amake','nijer','আমার','আমি','আমাকে','নিজের','ami']) && !has(t.toLowerCase(),['ki ki','কী কী','jante','jani','help','sahajyo','সাহায্য','kivabe','kibhabe','কীভাবে','pabo','পাব','nite','নিতে','pari','পারি','parbo','পারব'])){
+    if(!found.length && typeof memberSession!=='undefined' && memberSession && SELF_TOPIC && has(t.toLowerCase(),['amar','amr','amake','nijer','আমার','আমি','আমাকে','নিজের','ami']) && (payNowQ(t.toLowerCase()) || !has(t.toLowerCase(),['ki ki','কী কী','jante','jani','help','sahajyo','সাহায্য','kivabe','kibhabe','কীভাবে','pabo','পাব','nite','নিতে','pari','পারি','parbo','পারব']))){
       found=(DATA.contributions||[]).filter(function(x){return x.name.toLowerCase()===String(memberSession.userId||'').toLowerCase();});
     }
     // আগের প্রশ্নের স্মৃতি শুধু ছোট ফলো-আপে ("kobe?", "approve kobe") — নতুন স্বাধীন প্রশ্নে নয়
@@ -4536,7 +4551,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     var m=found[0], l=t.toLowerCase(), pay=m.pay||[];
     if(whoSubmitsQ(l)) return submitterAnswer(m);
     if(payoffQ(l)) return duesAnswer(m,'payoff');
-    if(dueAllQ(l)) return duesAnswer(m,'all');
+    if(dueAllQ(l) || payNowQ(l)) return duesAnswer(m,'all');
     if(has(l,['fine','ফাইন','jorimana','জরিমানা']) && !has(l,['rate','niyom','নিয়ম','koto taka lage','kokhon','কখন']) ) return fineSummary(m);
     if(has(l,['keno','কেন']) && has(l,['approve','onumodon','অনুমোদন','pending','atke','আটকে','hoy ni','hoyni','হয়নি','opekkha','অপেক্ষা'])) return stuckAnswer(m);
     if(has(l,['pending','opekkha','opekha','অপেক্ষায়','আটকে','atke']) && has(l,['payment','পেমেন্ট','joma','জমা','loan','ঋণ'])) return stuckAnswer(m);
@@ -4546,7 +4561,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     var total=pay.reduce(function(s,p){return s+(p>0?p:0);},0);
     var unpaid=[]; for(var i=0;i<Math.min(cur,12);i++){ if(!(pay[i]>0)) unpaid.push(BN_MONTHS[i]); }
     var loanQ=has(l,['loan','lone','lon','rin','ঋণ','লোন','ধার','sud','সুদ','interest','intrest','shud','shod']);
-    var unpaidQ=has(l,['baki','bokeya','bakeya','বাকি','বকেয়া','dei ni','den ni','দেয়নি','দেননি']);
+    var unpaidQ=has(l,['baki','bokeya','bakeya','বাকি','বকেয়া','dey nai','dei nai','den nai','deya nai','dilo nai','dilen nai','deyni','deini','denni','dey nei','dei nei','den nei','deya nei','dilo nei','dilen nei','dei ni','den ni','দেয়নি','দেননি']);
     var totalQ=has(l,['mot ','total','মোট','koto','কত']);
     var lastQ=has(l,['last','shesh','sesh','সর্বশেষ','শেষ','letest','latest']);
     var bd=(DATA.birthdays||[]).filter(function(b){return b.name===m.name;})[0];
@@ -4594,7 +4609,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       return out;
     }
     if(unpaidQ){
-      return unpaid.length ? '<b>'+m.name+'</b>-এর '+year+' সালের বকেয়া মাস: <b>'+unpaid.join(', ')+'</b> ('+unpaid.length+' মাস)।' : '<b>'+m.name+'</b>-এর '+year+' সালে এ পর্যন্ত কোনো মাসিক জমা বকেয়া নেই। ✅';
+      return (unpaid.length ? '<b>'+m.name+'</b>-এর '+year+' সালের বকেয়া মাস: <b>'+unpaid.join(', ')+'</b> ('+unpaid.length+' মাস)।' : '<b>'+m.name+'</b>-এর '+year+' সালে এ পর্যন্ত কোনো মাসিক জমা বকেয়া নেই। ✅')+curMonthNote(pay,year);
     }
     var asked=monthAsked(l);
     if(asked<0 && HD.ctx && HD.ctx.name===m.name && !lastQ && detailQ0(l)) asked=HD.ctx.idx;
@@ -4607,13 +4622,13 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       HD.ctx={name:m.name,idx:asked};
       return '<b>'+m.name+'</b>-এর <b>'+BN_MONTHS[asked]+' '+year+'</b> মাসের জমা: <b>'+rs(pay[asked])+'</b> ✅'+payDetail(m,asked,false);
     }
-    if(!paidIdx.length) return '<b>'+m.name+'</b> '+year+' সালে এখনো কোনো মাসিক জমা দেননি।';
+    if(!paidIdx.length) return '<b>'+m.name+'</b> '+year+' সালে এখনো কোনো মাসিক জমা দেননি।'+balLine(m);
     var li=paidIdx[paidIdx.length-1];
     HD.ctx={name:m.name,idx:li};
     var lastTxt='<b>'+m.name+'</b>-এর সর্বশেষ জমা: <b>'+BN_MONTHS[li]+' '+year+'</b> মাসের ('+rs(pay[li])+')।'+payDetail(m,li,false);
     if(detailQ && !totalQ) return lastTxt;
     if(lastQ && !totalQ) return lastTxt;
-    if(totalQ && !lastQ) return '<b>'+m.name+'</b> '+year+' সালে মোট জমা দিয়েছেন <b>'+rs(total)+'</b> ('+paidIdx.length+' মাসে)।';
+    if(totalQ && !lastQ) return '<b>'+m.name+'</b> '+year+' সালে মোট জমা দিয়েছেন <b>'+rs(total)+'</b> ('+paidIdx.length+' মাসে)।'+balLine(m);
     var ln2=(DATA.activeLoans||[]).filter(function(x){return x.name===m.name;})[0];
     return lastTxt+'<br>'+year+' সালে মোট জমা: <b>'+rs(total)+'</b> ('+paidIdx.length+' মাস)।'+(unpaid.length?'<br>বকেয়া মাস: '+unpaid.join(', '):'<br>কোনো মাস বকেয়া নেই ✅')+(ln2?'<br>🏦 চলতি ঋণ: '+rs(ln2.amount)+(ln2.interestOverdue?' (সুদ বকেয়া ⚠️)':'')+' — বিস্তারিত জানতে "loan" লিখে জিজ্ঞেস করুন।':'');
   }
@@ -4849,9 +4864,10 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     out+=fineLine2(d.fineC,'মাসিক জমার ফাইন')+fineLine2(d.fineL,'ঋণের সুদের ফাইন');
     if(!d.un.length && !d.lateN) out+='<br>✅ কোনো বকেয়া বা ফাইন নেই।';
     if(d.ln) out+='<br>🏦 চলতি ঋণের আসল: '+rs(d.principal)+' (শেষ তারিখ '+(d.ln.closingDate||'—')+') — এটা উপরের মোটে ধরা নেই। ঋণ পুরো বন্ধ করতে চাইলে সব মিলিয়ে লাগবে <b>'+rs(now+d.principal)+'</b>।';
-    return out+'<br><span style="opacity:.75">হিসাব: যে মাসের ১৬ তারিখ পার হয়েছে সেটাই বকেয়া (মাসিক জমা ও ঋণের সুদ, দুটোতেই একই নিয়ম); ফাইন প্রতি ২ মাস বকেয়ায় ১ মাসের হার — সাইটের নিজস্ব নিয়ম।</span>';
+    return out+curMonthNote(m.pay||[],DATA.year)+'<br><span style="opacity:.75">হিসাব: যে মাসের ১৬ তারিখ পার হয়েছে সেটাই বকেয়া (মাসিক জমা ও ঋণের সুদ, দুটোতেই একই নিয়ম); ফাইন প্রতি ২ মাস বকেয়ায় ১ মাসের হার — সাইটের নিজস্ব নিয়ম।</span>';
   }
   function payoffQ(l){ return has(l,['loan','lone','লোন','ঋণ','rin']) && has(l,['shodh','sodh','শোধ','close','ক্লোজ','bondho','বন্ধ','sesh','শেষ','clear','repay','porishodh','পরিশোধ','mot','মোট','total']) && has(l,['koto','কত','lagbe','লাগবে','dite hobe','দিতে হবে','dite hoy','দিতে হয়','total','মোট','mot','amount','poriman','পরিমাণ']) && !has(l,['kobe','কবে','date','তারিখ','tarikh','ke ke','kara','কারা','kar kar','কার কার','list','তালিকা']); }
+  function payNowQ(l){ return has(l,['koto','কত']) && has(l,['dite pari','dite hobe','dite hoy','dibo','debo','দিতে পারি','দিতে হবে','দিব','দেব']) && has(l,['ekhon','এখন','ekhoni','এখনই','aj','আজ','now']) && !has(l,['nite','নিতে','loan','লোন','ঋণ']); }
   function dueAllQ(l){ return has(l,['total','mot','মোট','sob','সব','pura','পুরো']) && has(l,['due','baki','বাকি','bokeya','বকেয়া','dite hobe','দিতে হবে','dite hoy','দিতে হয়','dena','দেনা']) && !has(l,['ke ke','kara','কারা','kar kar','কার কার','list','তালিকা','kon kon','কোন কোন']); }
   function stuckAnswer(m){
     var nm=m.name.toLowerCase(), now=new Date(), items=[], STG={collector:'সংগ্রাহকের',admin:'অ্যাডমিনের',recipient:'নগদ গ্রহণকারীর নিশ্চিতকরণের',urgent:'অ্যাডমিনের সিদ্ধান্তের',ack:'সদস্যের স্বীকৃতির'};
@@ -4968,7 +4984,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       return '🔢 কত টাকার ঋণ খুঁজতে চান? অঙ্ক দিয়ে লিখুন, যেমন:<br>• <i>"10000 er upore loan"</i> (১০,০০০-এর বেশি)<br>• <i>"10000 er niche loan"</i> (১০,০০০-এর কম)';
     }
     if(!named && has(l,['sud','সুদ']) && has(l,['fine','ফাইন']) && has(l,['aay','আয়','income','ay'])){
-      return '📈 '+year+' সালে এ পর্যন্ত: সুদ আয় <b>'+rs(Math.round(fs.earningsInterest||0))+'</b>, ফাইন আয় <b>'+rs(Math.round(fs.earningsFine||0))+'</b>।';
+      return '📈 '+earnLine(fs,year)+'।';
     }
     if(!named && meM && selfW && has(l,['jonmodin','জন্মদিন','birthday']) && has(l,['mobile','মোবাইল','phone','ফোন','number','নম্বর'])){
       var bb=(DATA.birthdays||[]).filter(function(x){return String(x.name).toLowerCase()===meM.name.toLowerCase();})[0];
@@ -5076,7 +5092,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     // মাসে মোট কত সুদ আসে
     if(!named && sudW && has(l,['mase','mas e','মাসে','mashik','মাসিক','prati mas','প্রতি মাসে']) && has(l,['koto','কত','ase','আসে','pay','পায়','hoy','হয়','income','aay','আয়']) && !has(l,['dite','দিতে','amar','আমার','baki','বাকি','har','হার','percent'])){
       var mi2=(DATA.activeLoans||[]).reduce(function(s,x){return s+(Number(x.monthlyInterest)||0);},0);
-      return '📈 চলতি ঋণগুলো থেকে প্রতি মাসে সুদ আসে প্রায় <b>'+rs(Math.round(mi2))+'</b> (ঋণের মাসিক সুদের যোগফল)।<br>'+year+' সালে এ পর্যন্ত মোট সুদ আয়: <b>'+rs(Math.round(fs.earningsInterest||0))+'</b>';
+      return '📈 চলতি ঋণগুলো থেকে প্রতি মাসে সুদ আসে প্রায় <b>'+rs(Math.round(mi2))+'</b> (ঋণের মাসিক সুদের যোগফল)।<br>'+earnLine(fs,year)+'।';
     }
     // কে অনুমোদন করেন
     if(!named && has(l,['approve','onumodon','অনুমোদন']) && has(l,['ke','kara','kon','kake','kar','কে','কারা','কোন','কাকে']) && has(l,['kore','korbe','korar','dey','ache','dekhe','করে','করবে','করার','দেয়','আছে'])){
@@ -5131,7 +5147,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       return '💰 মোট ব্যালেন্স: <b>'+rs(Math.round(fs.totalBalance||0))+'</b><br>হাতে থাকা (Available) ব্যালেন্স: <b>'+rs(Math.round(fs.availableBalance||0))+'</b><br>চলতি ঋণ হিসেবে বাইরে আছে: <b>'+rs((DATA.activeLoans||[]).reduce(function(s,x){return s+(Number(x.amount)||0);},0))+'</b>';
     }
     // এ বছর মোট জমা / সবার মোট জমা
-    if(!named && !has(l,['amar','আমার','ami','আমি','mas','মাস','kon','কোন']) && jomaW && has(l,['mot','মোট','total','sobar','সবার','sokoler','সকলের','ei bochor','এই বছর','এ বছর','e bochor','ei bosor','this year']) && has(l,['koto','কত','poreche','পড়েছে','hoyeche','হয়েছে','joma','জমা','taka','টাকা']) && !loanW && !has(l,['baki','বাকি','ke ke','kara','কারা','beshi','বেশি','kom','কম','sobcheye'])){
+    if(!named && !has(l,['amar','আমার','ami','আমি','mas','মাস','kon','কোন']) && jomaW && has(l,['mot','মোট','total','sobar','সবার','sokoler','সকলের','ei bochor','এই বছর','এ বছর','e bochor','ei bosor','this year','porjonto','পর্যন্ত',String(year)]) && has(l,['koto','কত','poreche','পড়েছে','hoyeche','হয়েছে','joma','জমা','taka','টাকা']) && !loanW && !has(l,['baki','বাকি','ke ke','kara','কারা','beshi','বেশি','kom','কম','sobcheye'])){
       return '💵 <b>'+year+' সালে এ পর্যন্ত সবার মোট চাঁদা জমা: '+rs(Math.round(fs.totalCollectedThisYear||0))+'</b><br>শুরু থেকে এ পর্যন্ত মোট চাঁদা: <b>'+rs(Math.round((DATA.yearlySummary||[]).slice(-1)[0]&&(DATA.yearlySummary.slice(-1)[0].cumulativeCollection)||0))+'</b>';
     }
     // আগের বছর / নির্দিষ্ট বছরের হিসাব
@@ -5144,7 +5160,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       }
     }
     // ঋণ থেকে লাভ
-    if(!named && loanW && has(l,['profit','labh','lav','লাভ','munafa','মুনাফা','aay','আয়','income','earn']) ) return '📈 ঋণের সুদ থেকে '+year+' সালে এ পর্যন্ত আয়: <b>'+rs(Math.round(fs.earningsInterest||0))+'</b><br>(মোট চলতি ঋণ '+rs((DATA.activeLoans||[]).reduce(function(s,x){return s+(Number(x.amount)||0);},0))+')';
+    if(!named && loanW && has(l,['profit','labh','lav','লাভ','munafa','মুনাফা','aay','আয়','income','earn']) ) return '📈 '+earnLine(fs,year)+'<br>(মোট চলতি ঋণ '+rs((DATA.activeLoans||[]).reduce(function(s,x){return s+(Number(x.amount)||0);},0))+')';
     // ফান্ডের নিয়ম
     if(!named && has(l,['niyom','নিয়ম','niyomaboli','rules','rule']) && has(l,['fund','ফান্ড','group','grup','গ্রুপ','sob','সব','gulo','গুলো','list','talika','bolo']) && !loanW && !jomaW && !has(l,['sip','fine','ফাইন'])){
       var rl=(DATA.rules||[]); if(rl.length) return '📜 <b>ফান্ডের নিয়মাবলী:</b><br>'+rl.map(function(r,i){return (i+1)+'. '+r.text;}).join('<br>');
@@ -6013,7 +6029,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     if(nm && !named && baki && has(l,['hole','hoy','hobe','thakle','holey','হলে','হয়','হবে','থাকলে','kon','ki','কী','কি']) && !has(l,['pore','পরে']))
       return fineScenario(Math.min(+nm[1],24), me);
     // কখন থেকে বকেয়া / ফাইন শুরু / ১৫ তারিখ
-    if(has(l,['kokhon','কখন','kobe','কবে','theke','থেকে','tarikh','তারিখ','15','16','grace','last date','shesh']) && (fineW||baki||has(l,['sud','সুদ','late','deri','দেরি'])) && !has(l,['jonmodin','জন্মদিন','birthday','number','phone']) && (fineW||has(l,['dite hobe','দিতে হবে','dhora','ধরা','shesh','শেষ','moddhe','মধ্যে','por','পর','porjonto','পর্যন্ত','dewa','দেওয়া','dey','jay','যায়','last','deadline','somoy','সময়'])) && !named && !has(l,['loan nibo','ঋণ নেব','apply']))
+    if(has(l,['kokhon','কখন','kobe','কবে','theke','থেকে','tarikh','তারিখ','15','16','grace','last date','shesh']) && !has(l,['aay','আয়','income','aday','আদায়','collection']) && (fineW||baki||has(l,['sud','সুদ','late','deri','দেরি'])) && !has(l,['jonmodin','জন্মদিন','birthday','number','phone']) && (fineW||has(l,['dite hobe','দিতে হবে','dhora','ধরা','shesh','শেষ','moddhe','মধ্যে','por','পর','porjonto','পর্যন্ত','dewa','দেওয়া','dey','jay','যায়','last','deadline','somoy','সময়'])) && !named && !has(l,['loan nibo','ঋণ নেব','apply']))
       return '📅 <b>কখন বকেয়া, কখন ফাইন?</b><br>• মাসিক জমা আর ঋণের সুদ — দুটোই মাসের <b>১৫ তারিখের মধ্যে</b> দিতে হবে (আগে দিলে সমস্যা নেই)।<br>• <b>১৬ তারিখ থেকে</b> ওই মাস বকেয়া। (ঋণের সুদের নির্ধারিত তারিখ ১ তারিখ হলেও বকেয়া ধরা হয় ১৬ থেকেই।)<br>• <b>২ মাস</b> বকেয়া হলে ১ মাসের হারে ফাইন; ৪ মাসে ২ জোড়া।<br>• ফাইন দেওয়ার পর বকেয়া মাসগুলোর টাকা আলাদাভাবে দিতে হয়।'+(me?'<br><br>আপনার নিজের অবস্থা দেখতে লিখুন: <i>"amar fine keno"</i>':'');
     // "X-এর কেসটা বুঝিয়ে বলো" — হিসাব + ফাইনের কারণ + দাবি কোথায় আছে, একসাথে
     if(named && !fineW && has(l,['case','কেস','bujhiye','বুঝিয়ে','explain','somossa','সমস্যা']) && !has(l,['loan','ঋণ','lon','লোন','sud','সুদ','birthday','jonmodin','জন্মদিন','number','phone','ফোন','joma','জমা','payment','পেমেন্ট','rosid','রসিদ']) && tg.length)
@@ -6089,7 +6105,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     var fs=DATA.fundSummary||{}, loans=DATA.activeLoans||[], mem=DATA.contributions||[], year=DATA.year;
     var loanW=has(l,['loan','lone','lon','rin','rinn','ঋণ','লোন','ধার','dhar']);
     var sudW=has(l,['sud','sod','sood','shud','shod','sudh','সুদ','interest','intrest']);
-    var bakiW=has(l,['baki','bokeya','bakeya','বাকি','বকেয়া','dey ni','dei ni','den ni','দেয়নি','দেননি','koreni','korena','korenni','kore ni','dey na','dei na','দেয়নি','করেনি','করে নি','দেয় নি','দেন নি','overdue','pay kore ni']);
+    var bakiW=has(l,['baki','bokeya','bakeya','বাকি','বকেয়া','dey nai','dei nai','den nai','deya nai','dilo nai','dilen nai','deyni','deini','denni','dey nei','dei nei','den nei','deya nei','dilo nei','dilen nei','dey ni','dei ni','den ni','দেয়নি','দেননি','koreni','korena','korenni','kore ni','dey na','dei na','দেয়নি','করেনি','করে নি','দেয় নি','দেন নি','overdue','pay kore ni']);
     var jomaW=has(l,['joma','jama','জমা','chanda','চাঁদা','chada','taka','টাকা']);
     var totalW=has(l,['mot','total','মোট','koto','kto','কত','koyjon','koyjan','kotojon','কয়জন','কতজন','koyta','কয়টা','কতজন']);
     var listW=has(l,['list','talika','তালিকা','kon kon','ke ke','কারা','কে কে','kara','sob','সব','sokol','সকল','all','who','amabe','dao','din']);
@@ -6233,7 +6249,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       return year+' সালে <b>সবচেয়ে বেশি জমা '+rsx(mx2)+'</b> — '+hi.length+' জন'+(hi.length<=6?': '+hi.map(function(x){return x.n;}).join(', '):'')+'।<br><b>সবচেয়ে কম জমা '+rsx(mn2)+'</b> — '+lo.length+' জন'+(lo.length<=8?': '+lo.map(function(x){return x.n;}).join(', '):'')+'।';
     }
     // ---- নির্দিষ্ট মাসে মোট কত জমা ----
-    if(jomaW && (totalW||listW) && monthAsked(l)>=0){
+    if(jomaW && (totalW||listW) && !bakiW && monthAsked(l)>=0){
       var mq=monthAsked(l), pp=mem.filter(function(m){return m.pay[mq]>0;}), sm=mem.reduce(function(s,m){return s+(m.pay[mq]>0?m.pay[mq]:0);},0);
       return '<b>'+BN_MONTHS[mq]+' '+year+':</b> '+pp.length+' জন জমা দিয়েছেন, মোট <b>'+rsx(sm)+'</b>'+(mem.length-pp.length?' (বাকি '+(mem.length-pp.length)+' জন)':' — সবাই দিয়েছেন ✅');
     }
@@ -6326,13 +6342,13 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
     }
     // ব্যালেন্স
     if(has(l,['balance','byalans','ব্যালেন্স','tohobil','tohobila','তহবিল','fund','cash','হাতে']) && !has(l,['niyom','নিয়ম','email','ইমেইল','jogajog','যোগাযোগ','kobe','কবে','shuru','শুরু','number','নম্বর'])){
-      return '💰 মোট ব্যালেন্স: <b>'+rsx(fs.totalBalance)+'</b><br>হাতে থাকা (Available) ব্যালেন্স: <b>'+rsx(fs.availableBalance)+'</b><br>'+year+' সালে চাঁদা সংগ্রহ: '+rsx(fs.totalCollectedThisYear)+'<br>'+year+'-এ সুদ আয়: '+rsx(fs.earningsInterest)+', ফাইন আয়: '+rsx(fs.earningsFine);
+      return '💰 মোট ব্যালেন্স: <b>'+rsx(fs.totalBalance)+'</b><br>হাতে থাকা (Available) ব্যালেন্স: <b>'+rsx(fs.availableBalance)+'</b><br>'+year+' সালে চাঁদা সংগ্রহ: '+rsx(fs.totalCollectedThisYear)+'<br>'+earnLine(fs,year)+'।';
     }
     if(has(l,['fine','ফাইন','jorimana','জরিমানা']) && (totalW||has(l,['aay','আয়','ay','income']))){ // ফাইন আয়
-      return year+' সালে এ পর্যন্ত মোট ফাইন আদায়: <b>'+rsx(fs.earningsFine)+'</b>।';
+      return '📈 '+year+' সালে এ পর্যন্ত ফাইন আদায়: <b>'+rsx(fs.earningsFine)+'</b>।'+((fs.earningsTotalTillNow!==null&&fs.earningsTotalTillNow!==undefined)?'<br>এখন পর্যন্ত মোট আয় (সুদ + ফাইন): <b>'+rsx(fs.earningsTotalTillNow)+'</b>'+((fs.interestUpto!==null&&fs.interestUpto!==undefined)?' ('+(Number(year)-1)+' পর্যন্ত সুদ '+rsx(fs.interestUpto)+' সহ)':''):'');
     }
     if(sudW && (totalW||has(l,['aay','আয়','income']))){
-      return year+' সালে এ পর্যন্ত সুদ আয়: <b>'+rsx(fs.earningsInterest)+'</b>।';
+      return '📈 '+earnLine(fs,year)+'।';
     }
     if(has(l,['chanda','চাঁদা','sonchoy','সঞ্চয়','songroho','সংগ্রহ','collection','collected']) && totalW){
       return year+' সালে এ পর্যন্ত চাঁদা সংগ্রহ: <b>'+rsx(fs.totalCollectedThisYear)+'</b> (মাসিক জমা '+rsx(DATA.monthlyContribution||100)+' করে, '+mem.length+' জন সদস্য)।';
