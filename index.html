@@ -1052,6 +1052,8 @@ function updateEditBtn(){
   if(sathiBtn) sathiBtn.hidden = !isPrasunOnly();   // only Prasun Jyoti
   const loanNotifBtn = document.getElementById('loanNotifAdminBtn');
   if(loanNotifBtn) loanNotifBtn.hidden = !canApprove();   // Satyajit Das ও Prasun Jyoti
+  const bdayNavBtn = document.querySelector('#navlist button[data-page="bdaywish"]');
+  if(bdayNavBtn) bdayNavBtn.hidden = !isPrasunOnly();   // only Prasun Jyoti sees the birthday-wish page
   const adminOverviewBtn = document.getElementById('adminOverviewBtn');
   if(adminOverviewBtn) adminOverviewBtn.hidden = !canApprove();   // Satyajit Das ও Prasun Jyoti
 }
@@ -3811,12 +3813,13 @@ const pages = [
   {id:"birthdays",label:"জন্মদিন"},
   {id:"history",  label:"বছরের ইতিহাস"},
   {id:"cashconfirm", label:"নগদ প্রাপ্তি নিশ্চিতকরণ"},
-  {id:"usageguide", label:"কীভাবে ব্যবহার করবেন"}
+  {id:"usageguide", label:"কীভাবে ব্যবহার করবেন"},
+  {id:"bdaywish", label:"🎂 জন্মদিন শুভেচ্ছা"}
 ];
-const bnNum = ["০১","০২","০৩","০৪","০৫","০৬","০৭","০৮","০৯","১০","১১","১২","১৩","১৪"];
-const pageTitles = {overview:"Overview", members:"সদস্য তালিকা", contrib:"মাসিক জমা", loans:"ঋণ হিসাব", payment:"পেমেন্ট", loanrequest:"ঋণের আবেদন", urgentloan:"🚨 জরুরি আবেদন", loanrepay:"ঋণ পরিশোধ", fine:"ফাইন", rules:"নিয়মাবলী", birthdays:"জন্মদিন", history:"বছরের ইতিহাস", cashconfirm:"নগদ প্রাপ্তি নিশ্চিতকরণ", usageguide:"কীভাবে ব্যবহার করবেন"};
+const bnNum = ["০১","০২","০৩","০৪","০৫","০৬","০৭","০৮","০৯","১০","১১","১২","১৩","১৪","১৫"];
+const pageTitles = {overview:"Overview", members:"সদস্য তালিকা", contrib:"মাসিক জমা", loans:"ঋণ হিসাব", payment:"পেমেন্ট", loanrequest:"ঋণের আবেদন", urgentloan:"🚨 জরুরি আবেদন", loanrepay:"ঋণ পরিশোধ", fine:"ফাইন", rules:"নিয়মাবলী", birthdays:"জন্মদিন", history:"বছরের ইতিহাস", cashconfirm:"নগদ প্রাপ্তি নিশ্চিতকরণ", usageguide:"কীভাবে ব্যবহার করবেন", bdaywish:"🎂 জন্মদিন শুভেচ্ছা"};
 const navlist = document.getElementById('navlist');
-navlist.innerHTML = pages.map((p,i)=> `<button data-page="${p.id}" class="${i===0?'active':''}"><span class="n">${bnNum[i]}</span>${p.label}</button>`).join('');
+navlist.innerHTML = pages.map((p,i)=> `<button data-page="${p.id}"${p.id==='bdaywish'?' hidden':''} class="${i===0?'active':''}"><span class="n">${bnNum[i]}</span>${p.label}</button>`).join('');
 navlist.addEventListener('click', e=>{
   const btn = e.target.closest('button');
   if(!btn) return;
@@ -4192,6 +4195,83 @@ async function editBirthday(row, curMobile, curEmail, curRemarks){
   await sendEdit('updateBirthdayField', {row, col:7, value:remarks});
 }
 
+/* ================= জন্মদিন শুভেচ্ছা (শুধু Prasun Jyoti) ================= */
+let BDAY_CARD=null, BDAY_CARD_STATE='idle', BDAY_CARD_ERR='', BDAY_SEL=null, BDAY_LIST=[];
+function bdMsg(name){
+  return '🎂 *শুভ জন্মদিন, '+name+'!* 🎂\n\nUnique Rural Fund পরিবারের পক্ষ থেকে আপনাকে জানাই জন্মদিনের আন্তরিক শুভেচ্ছা ও অভিনন্দন। 🎉\nআপনার জীবন সুস্থ, সুখী ও আনন্দময় হোক — এই কামনা করি।\n\nশুভেচ্ছান্তে,\nUnique Rural Fund পরিবার 🙏';
+}
+function bdMsgMany(names){
+  return '🎂 *আজ আমাদের পরিবারের '+names.length+' জনের জন্মদিন!* 🎂\n\n'+names.map(n=>'🎁 '+n).join('\n')+'\n\nUnique Rural Fund পরিবারের পক্ষ থেকে আপনাদের সবাইকে জন্মদিনের আন্তরিক শুভেচ্ছা ও অভিনন্দন। 🎉\nআপনাদের জীবন সুস্থ, সুখী ও আনন্দময় হোক — এই কামনা করি।\n\nশুভেচ্ছান্তে,\nUnique Rural Fund পরিবার 🙏';
+}
+function bdWaUrl(msg){
+  const mob=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent||'');
+  return (mob?'https://wa.me/?text=':'https://web.whatsapp.com/send?text=')+encodeURIComponent(msg);
+}
+function bdSetStatus(){
+  const el=document.getElementById('bdCardStatus'); if(!el) return;
+  if(BDAY_CARD_STATE==='ready') el.innerHTML='✅ কার্ড তৈরি'+(BDAY_CARD&&/^image\//.test(BDAY_CARD.file.type)?'<br><img src="'+BDAY_CARD.url+'" alt="জন্মদিনের কার্ড" style="max-width:220px;border-radius:8px;margin-top:.4rem;border:1px solid #E7C877">':' ('+BDAY_CARD.file.name+')');
+  else if(BDAY_CARD_STATE==='error') el.innerHTML='⚠️ কার্ড আনা যায়নি: '+BDAY_CARD_ERR+'<br>শুধু বার্তা পাঠানো যাবে।';
+  else el.textContent='⏳ কার্ড আনা হচ্ছে…';
+}
+function bdLoadCard(){
+  if(BDAY_CARD_STATE!=='idle') return;
+  BDAY_CARD_STATE='loading';
+  fetch(SCRIPT_URL+'?birthdayCard=1&t='+Date.now()).then(r=>r.json()).then(j=>{
+    if(!j||!j.ok) throw new Error((j&&j.error)||'কার্ড পাওয়া যায়নি');
+    const bin=atob(j.data), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i);
+    const ext=(j.mime.split('/')[1]||'png').replace('jpeg','jpg');
+    const fname=/\.[A-Za-z0-9]+$/.test(j.name||'')?j.name:('Birthday Card.'+ext);
+    const file=new File([u8],fname,{type:j.mime});
+    BDAY_CARD={file:file,url:URL.createObjectURL(file)}; BDAY_CARD_STATE='ready'; bdSetStatus();
+  }).catch(e=>{ BDAY_CARD_STATE='error'; BDAY_CARD_ERR=String((e&&e.message)||e); bdSetStatus(); });
+}
+function bdNote(t){ const el=document.getElementById('bdNote'); if(el) el.textContent=t; }
+window.bdShare=async function(i){
+  const names=(i<0)?BDAY_LIST.map(b=>b.name):[BDAY_LIST[i].name];
+  const msg=(names.length===1)?bdMsg(names[0]):bdMsgMany(names);
+  const file=BDAY_CARD&&BDAY_CARD.file;
+  if(file && navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], text:msg}); bdNote('শেয়ার মেনু খুলেছিল — WhatsApp বেছে গ্রুপে Send চাপুন।'); return; }
+    catch(e){ if(e&&e.name==='AbortError') return; }
+  }
+  if(file){ const a=document.createElement('a'); a.href=BDAY_CARD.url; a.download=file.name; document.body.appendChild(a); a.click(); a.remove(); }
+  window.open(bdWaUrl(msg),'_blank','noopener');
+  bdNote(file?'কার্ডের ছবি ডাউনলোড হয়েছে। WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে ছবিটি জুড়ে (attach/paste) Send চাপুন।':'WhatsApp-এ বার্তা খুলেছে — গ্রুপ বেছে Send চাপুন (কার্ড পাওয়া যায়নি)।');
+};
+window.bdCopy=function(i,btn){
+  const names=(i<0)?BDAY_LIST.map(b=>b.name):[BDAY_LIST[i].name];
+  const msg=(names.length===1)?bdMsg(names[0]):bdMsgMany(names);
+  const old=btn.textContent;
+  function done(){ btn.textContent='✅ কপি হয়েছে'; setTimeout(()=>{btn.textContent=old;},1800); }
+  try{ navigator.clipboard.writeText(msg).then(done,()=>window.prompt('কপি করে নিন:',msg)); }catch(e){ window.prompt('কপি করে নিন:',msg); }
+};
+window.bdPick=function(iso){ const q=String(iso||'').split('-'); if(q.length===3){ BDAY_SEL=q[1]+'-'+q[2]; renderBdayWish(); } };
+window.bdPickMd=function(md){ BDAY_SEL=md; renderBdayWish(); };
+function renderBdayWish(){
+  if(!isPrasunOnly()){ pageBody.innerHTML='<div class="card"><p>এই পাতা শুধু Prasun Jyoti-র জন্য।</p></div>'; return; }
+  const now=new Date(), pad=n=>String(n).padStart(2,'0'), todayMd=pad(now.getMonth()+1)+'-'+pad(now.getDate());
+  if(!BDAY_SEL) BDAY_SEL=todayMd;
+  const [sm,sd]=BDAY_SEL.split('-');
+  const MN=["জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"];
+  const valid=(DATA.birthdays||[]).filter(b=>b.md);
+  BDAY_LIST=valid.filter(b=>b.md===BDAY_SEL);
+  const upcoming=valid.map(b=>({...b,days:daysUntil(b.md)})).filter(b=>b.days>=0&&b.days<=30).sort((a,b)=>a.days-b.days);
+  const esc=t=>String(t).replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const isoVal=now.getFullYear()+'-'+sm+'-'+sd;
+  const people=BDAY_LIST.length?BDAY_LIST.map((b,i)=>'<div class="bday-row" style="align-items:center"><div class="datebox">'+sd+'<br>'+MN[parseInt(sm)-1].slice(0,4)+'</div><div style="flex:1"><div class="name">'+esc(b.name)+'</div></div>'
+      +'<div style="display:flex;gap:.4rem;flex-wrap:wrap"><button type="button" class="hd-go" onclick="bdShare('+i+')">📲 গ্রুপে শেয়ার করুন</button><button type="button" class="hd-go" onclick="bdCopy('+i+',this)">📋 বার্তা কপি</button></div></div>').join('')
+      +(BDAY_LIST.length>1?'<div style="margin:.6rem 0"><button type="button" class="hd-go" onclick="bdShare(-1)">📲 সবার জন্য একসঙ্গে শেয়ার করুন ('+BDAY_LIST.length+' জন)</button> <button type="button" class="hd-go" onclick="bdCopy(-1,this)">📋 একসঙ্গে বার্তা কপি</button></div>':'')
+    :'<p class="hint-text">'+parseInt(sd)+' '+MN[parseInt(sm)-1]+' তারিখে কারো জন্মদিন নেই।</p>';
+  const up=upcoming.length?upcoming.map(b=>'<div class="bday-row" style="cursor:pointer" onclick="bdPickMd(\''+b.md+'\')"><div class="datebox">'+b.md.split('-')[1]+'<br>'+MN[parseInt(b.md.split('-')[0])-1].slice(0,4)+'</div><div style="flex:1"><div class="name">'+esc(b.name)+'</div></div><div class="days">'+(b.days===0?'আজ!':b.days+' দিন বাকি')+'</div></div>').join(''):'<p class="hint-text">আগামী ৩০ দিনে কারো জন্মদিন নেই।</p>';
+  pageBody.innerHTML=
+    '<div class="card"><div class="card-head"><h2>'+(BDAY_SEL===todayMd?'আজ কার কার জন্মদিন':parseInt(sd)+' '+MN[parseInt(sm)-1]+'-এ কার কার জন্মদিন')+'</h2>'
+    +'<div class="hint">তারিখ বদলে দেখুন: <input type="date" value="'+isoVal+'" onchange="bdPick(this.value)"> '+(BDAY_SEL!==todayMd?'<button type="button" class="hd-go" onclick="bdPickMd(\''+todayMd+'\')">আজ</button>':'')+'</div></div>'
+    +'<div class="bday-list">'+people+'</div>'
+    +'<div id="bdCardStatus" style="margin-top:.6rem;font-size:.92em"></div><div id="bdNote" style="margin-top:.4rem;font-size:.9em;color:#2E6B4F"></div>'
+    +'<p class="hint-text" style="margin-top:.6rem">"গ্রুপে শেয়ার করুন" চাপলে ফোনে শেয়ার মেনু খুলবে — কার্ডের ছবি আর শুভেচ্ছা-বার্তা একসঙ্গে থাকবে; WhatsApp বেছে গ্রুপে Send চাপুন। কম্পিউটারে WhatsApp Web-এ বার্তা খুলবে আর কার্ডের ছবি ডাউনলোড হবে। Send আপনাকেই চাপতে হবে — সাইট নিজে কিছু পাঠায় না।</p></div>'
+    +'<div class="card"><div class="card-head"><h2>আগামী ৩০ দিনের জন্মদিন</h2><div class="hint">কোনো সারিতে চাপলে সেই দিনের তালিকা খুলবে।</div></div><div class="bday-list">'+up+'</div></div>';
+  bdSetStatus(); bdLoadCard();
+}
 function renderHistory(){
   pageBody.innerHTML = `
     <div class="card">
@@ -4214,7 +4294,7 @@ function renderHistory(){
     </div>`;
 }
 
-const renderers = {overview:renderOverview, members:renderMembers, contrib:renderContrib, loans:renderLoans, payment:renderPayment, loanrequest:renderLoanRequest, urgentloan:renderUrgentLoan, loanrepay:renderLoanRepay, fine:renderFine, rules:renderRules, birthdays:renderBirthdays, history:renderHistory, cashconfirm:renderCashConfirm, usageguide:renderUsageGuide};
+const renderers = {overview:renderOverview, members:renderMembers, contrib:renderContrib, loans:renderLoans, payment:renderPayment, loanrequest:renderLoanRequest, urgentloan:renderUrgentLoan, loanrepay:renderLoanRepay, fine:renderFine, rules:renderRules, birthdays:renderBirthdays, history:renderHistory, cashconfirm:renderCashConfirm, usageguide:renderUsageGuide, bdaywish:renderBdayWish};
 function renderPage(id){
   if(!DATA) return;
   pageTitle.textContent = (bnNum[pages.findIndex(p=>p.id===id)]) + " " + pageTitles[id];
@@ -6197,7 +6277,7 @@ setInterval(()=>loadData(true), AUTO_REFRESH_SEC*1000);
       return '⏳ অনুমোদনের ধাপ: সংগ্রাহক ('+(DATA.collectorName||'')+') যাচাই → Prasun Jyoti চূড়ান্ত অনুমোদন। '+apprTimeText()+' আপনার পেমেন্ট কোন ধাপে আছে তা পেমেন্ট পাতায় "অপেক্ষমাণ অনুরোধ"-এ দেখা যায়।';
     }
     if(has(l,['menu','page','pata','পাতা','মেনু']) && has(l,['ki ki','কী কী','list','koyta','ache','আছে','কোথায়','kothay'])){
-      var pgs=(typeof pages!=='undefined'?pages:[]).map(function(p){return p.label;});
+      var pgs=(typeof pages!=='undefined'?pages:[]).filter(function(p){return p.id!=='bdaywish' || (typeof isPrasunOnly==='function' && isPrasunOnly());}).map(function(p){return p.label;});
       return '📂 সাইডবারের মেনু: '+(pgs.length?pgs.join(' • '):'Overview, সদস্য তালিকা, মাসিক জমা, ঋণ হিসাব, পেমেন্ট…');
     }
     // ---- ফান্ড কবে শুরু ----
